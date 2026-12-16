@@ -2,9 +2,8 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Mutex;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 use reqwest::Client;
@@ -56,7 +55,6 @@ pub async fn get_vimp_servers(
     state: State<'_, LauncherState>,
     filter: Option<String>,
 ) -> Result<Vec<VimpServer>, String> {
-    // Fetch from masterlist.vimp.app
     let client = Client::new();
     let url = "https://masterlist.vimp.app/api/servers";
     
@@ -75,7 +73,6 @@ pub async fn get_vimp_servers(
         .await
         .map_err(|e| format!("Failed to parse server list: {}", e))?;
     
-    // Apply filter if provided
     let filtered = if let Some(f) = filter {
         servers.into_iter()
             .filter(|s| s.name.to_lowercase().contains(&f.to_lowercase()) 
@@ -100,7 +97,6 @@ pub async fn connect_vimp_server(
     let game_path = settings.game_install_path.ok_or("Game not configured")?;
     let vodka_path = settings.vodka_path.ok_or("VODKA not configured")?;
     
-    // Fetch server details
     let client = Client::new();
     let url = format!("https://masterlist.vimp.app/api/servers/{}", server_id);
     
@@ -115,7 +111,6 @@ pub async fn connect_vimp_server(
         .await
         .map_err(|e| format!("Failed to parse server info: {}", e))?;
     
-    // Save VI:MP config
     let mut vimp_config = state.vimp_config.lock().unwrap();
     *vimp_config = Some(crate::VimpConfig {
         server_url: Some(format!("{}:{}", server.host, server.port)),
@@ -123,11 +118,10 @@ pub async fn connect_vimp_server(
         voice_enabled: true,
     });
     
-    // Launch game with VI:MP connection parameters
     let vodka_exe = PathBuf::from(&vodka_path).join("vodka.exe");
     let game_exe = PathBuf::from(&game_path).join("game_scarlett_master.exe");
     
-    let connect_args = format!("+connect {} +name {}", server.host, username);
+    let mut connect_args = format!("+connect {} +name {}", server.host, username);
     if let Some(pwd) = password {
         connect_args.push_str(&format!(" +password {}", pwd));
     }
@@ -151,10 +145,10 @@ pub async fn connect_vimp_server(
 pub async fn disconnect_vimp(
     state: State<'_, LauncherState>,
 ) -> Result<(), String> {
-    // Send disconnect command to game process
-    // This would typically be done via IPC or by closing the game
     let mut vimp_config = state.vimp_config.lock().unwrap();
-    vimp_config.server_url = None;
+    if let Some(config) = vimp_config.as_mut() {
+        config.server_url = None;
+    }
     Ok(())
 }
 
@@ -189,7 +183,6 @@ pub async fn install_vimp_resource(
     let settings = state.settings.lock().unwrap().clone();
     let game_path = settings.game_install_path.ok_or("Game not configured")?;
     
-    // Download from resources.vimp.app
     let client = Client::new();
     let url = format!("https://resources.vimp.app/api/resources/{}/download", resource_name);
     
@@ -208,7 +201,6 @@ pub async fn install_vimp_resource(
         .await
         .map_err(|e| format!("Failed to read resource data: {}", e))?;
     
-    // Save to resources folder
     let resources_dir = PathBuf::from(&game_path).join("resources");
     std::fs::create_dir_all(&resources_dir)
         .map_err(|e| format!("Failed to create resources directory: {}", e))?;
@@ -218,12 +210,10 @@ pub async fn install_vimp_resource(
         .await
         .map_err(|e| format!("Failed to save resource: {}", e))?;
     
-    // Extract zip
     extract_zip(&resource_path, &resources_dir.join(&resource_name))
         .await
         .map_err(|e| format!("Failed to extract resource: {}", e))?;
     
-    // Remove zip
     tokio::fs::remove_file(&resource_path).await.ok();
     
     Ok(())

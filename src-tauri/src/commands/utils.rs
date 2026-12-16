@@ -4,12 +4,12 @@ use std::path::PathBuf;
 use anyhow::Result;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
-use tauri_plugin_shell::ShellExt;
+use tauri_plugin_opener::OpenerExt;
 
 #[tauri::command]
 pub async fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
-    app.shell()
-        .open(&url, None)
+    app.opener()
+        .open_url(&url, None::<&str>)
         .map_err(|e| format!("Failed to open URL: {}", e))?;
     Ok(())
 }
@@ -21,9 +21,12 @@ pub async fn show_in_folder(app: AppHandle, path: String) -> Result<(), String> 
         return Err("Path does not exist".to_string());
     }
     
-    app.shell()
-        .open(path_buf.parent().unwrap_or(&path_buf), None)
-        .map_err(|e| format!("Failed to open folder: {}", e))?;
+    if let Some(parent) = path_buf.parent() {
+        let parent_str = parent.to_string_lossy().to_string();
+        app.opener()
+            .open_path(parent_str, None::<&str>)
+            .map_err(|e| format!("Failed to open folder: {}", e))?;
+    }
     Ok(())
 }
 
@@ -57,25 +60,32 @@ pub async fn write_file(app: AppHandle, path: String, content: String) -> Result
 
 #[tauri::command]
 pub async fn select_folder(app: AppHandle, title: String) -> Result<Option<String>, String> {
-    let selected = app.dialog()
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
         .file()
         .set_title(&title)
-        .pick_folder()
-        .await;
+        .pick_folder(move |result| {
+            let _ = tx.send(result.map(|p| p.to_string()));
+        });
     
-    Ok(selected.map(|p| p.to_string()))
+    Ok(rx.await.unwrap_or(None))
 }
 
 #[tauri::command]
 pub async fn select_file(app: AppHandle, title: String, filters: Vec<(String, Vec<String>)>) -> Result<Option<String>, String> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
     let mut dialog = app.dialog().file().set_title(&title);
     
     for (name, extensions) in filters {
-        dialog = dialog.add_filter(&name, &extensions);
+        let ext_refs: Vec<&str> = extensions.iter().map(|s| s.as_str()).collect();
+        dialog = dialog.add_filter(&name, &ext_refs);
     }
     
-    let selected = dialog.pick_file().await;
-    Ok(selected.map(|p| p.to_string()))
+    dialog.pick_file(move |result| {
+        let _ = tx.send(result.map(|p| p.to_string()));
+    });
+    
+    Ok(rx.await.unwrap_or(None))
 }
 
 #[tauri::command]

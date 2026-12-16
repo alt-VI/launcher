@@ -1,29 +1,14 @@
 //! Settings commands
 
-use std::path::PathBuf;
 use std::sync::Mutex;
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
+use tauri_plugin_dialog::DialogExt;
 
+use crate::LauncherSettings;
 use crate::LauncherState;
-
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
-pub struct LauncherSettings {
-    pub game_install_path: Option<String>,
-    pub vodka_path: Option<String>,
-    pub theme: String,
-    pub language: String,
-    pub auto_update: bool,
-    pub start_minimized: bool,
-    pub close_to_tray: bool,
-    pub check_updates_on_start: bool,
-    pub vimp_username: Option<String>,
-    pub vimp_voice_enabled: bool,
-    pub vimp_voice_input_device: Option<String>,
-    pub vimp_voice_output_device: Option<String>,
-}
 
 #[tauri::command]
 pub async fn get_settings(state: State<'_, LauncherState>) -> Result<LauncherSettings, String> {
@@ -39,7 +24,6 @@ pub async fn save_settings(
     let mut state_settings = state.settings.lock().unwrap();
     *state_settings = settings.clone();
     
-    // Persist to disk
     let config_dir = dirs::config_dir()
         .ok_or("Could not find config directory")?
         .join("alt-vi-launcher");
@@ -62,7 +46,6 @@ pub async fn reset_settings(state: State<'_, LauncherState>) -> Result<(), Strin
     let mut settings = state.settings.lock().unwrap();
     *settings = LauncherSettings::default();
     
-    // Remove persisted settings
     let config_dir = dirs::config_dir()
         .ok_or("Could not find config directory")?
         .join("alt-vi-launcher");
@@ -78,26 +61,26 @@ pub async fn reset_settings(state: State<'_, LauncherState>) -> Result<(), Strin
 
 #[tauri::command]
 pub async fn select_game_directory(app: AppHandle) -> Result<Option<String>, String> {
-    use tauri_plugin_dialog::DialogExt;
-    
-    let selected = app.dialog()
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
         .file()
         .set_title("Select GTA VI Installation Directory")
-        .pick_folder()
-        .await;
+        .pick_folder(move |result| {
+            let _ = tx.send(result.map(|p| p.to_string()));
+        });
     
-    Ok(selected.map(|p| p.to_string()))
+    Ok(rx.await.unwrap_or(None))
 }
 
 #[tauri::command]
 pub async fn select_vodka_directory(app: AppHandle) -> Result<Option<String>, String> {
-    use tauri_plugin_dialog::DialogExt;
-    
-    let selected = app.dialog()
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
         .file()
         .set_title("Select VODKA Installation Directory")
-        .pick_folder()
-        .await;
+        .pick_folder(move |result| {
+            let _ = tx.send(result.map(|p| p.to_string()));
+        });
     
-    Ok(selected.map(|p| p.to_string()))
+    Ok(rx.await.unwrap_or(None))
 }

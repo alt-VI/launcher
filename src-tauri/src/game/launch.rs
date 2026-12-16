@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use anyhow::Result;
 use tokio::process::Command;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
 pub struct LaunchConfig {
     pub vodka_path: PathBuf,
     pub game_path: PathBuf,
@@ -38,7 +38,6 @@ pub async fn launch_game(config: LaunchConfig) -> Result<u32> {
         cmd.arg(arg);
     }
     
-    // Set up environment
     let data_dir = dirs::data_local_dir()
         .unwrap_or_default()
         .join("alt-vi")

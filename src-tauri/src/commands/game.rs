@@ -1,12 +1,10 @@
 //! Game-related Tauri commands
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::sync::Mutex;
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 use tokio::process::Command as AsyncCommand;
 
 use crate::LauncherState;
@@ -78,7 +76,6 @@ pub async fn get_game_status(state: State<'_, LauncherState>) -> Result<GameStat
         vodka_version: None,
     };
     
-    // Try to detect game version from metadata
     if let Some(ref path) = game_path {
         if let Ok(version) = detect_game_version(path).await {
             status.version = Some(version);
@@ -88,7 +85,6 @@ pub async fn get_game_status(state: State<'_, LauncherState>) -> Result<GameStat
         }
     }
     
-    // Try to detect VODKA version
     if let Some(ref path) = vodka_path {
         if let Ok(version) = detect_vodka_version(path).await {
             status.vodka_version = Some(version);
@@ -103,20 +99,15 @@ pub async fn detect_game_installation(
     app: AppHandle,
     state: State<'_, LauncherState>,
 ) -> Result<GameStatus, String> {
-    // Common installation paths for GTA VI (Xbox Series version via compatibility layer)
     let common_paths = vec![
-        // Windows Store / Xbox Game Pass
         dirs::data_local_dir().map(|p| p.join("Packages").join("RockstarGames.GTAVI_*").join("SystemAppData").join("wgs")),
-        // Steam (if available)
         dirs::data_dir().map(|p| p.join("Steam").join("steamapps").join("common").join("Grand Theft Auto VI")),
-        // Custom paths from VODKA
         dirs::data_local_dir().map(|p| p.join("larp").join("data")),
     ];
     
     for path_opt in common_paths {
         if let Some(path) = path_opt {
             if path.exists() {
-                // Found potential installation
                 let mut status = GameStatus {
                     installed: true,
                     path: Some(path.to_string_lossy().to_string()),
@@ -133,7 +124,6 @@ pub async fn detect_game_installation(
                     status.build = Some(build);
                 }
                 
-                // Update settings
                 let mut settings = state.settings.lock().unwrap();
                 settings.game_install_path = Some(path.to_string_lossy().to_string());
                 drop(settings);
@@ -176,7 +166,6 @@ pub async fn launch_game(
         cmd.args(extra_args);
     }
     
-    // Set up environment for VODKA
     cmd.env("LARP_DATA_DIR", dirs::data_local_dir().unwrap_or_default().join("alt-vi").join("data"));
     cmd.env("LARP_CACHE_DIR", dirs::cache_dir().unwrap_or_default().join("alt-vi").join("cache"));
     
@@ -228,14 +217,13 @@ pub async fn prepare_game_profile(
 pub async fn get_graphics_settings(
     state: State<'_, LauncherState>,
 ) -> Result<GraphicsSettings, String> {
-    // Load from settings file or return defaults
     let settings = state.settings.lock().unwrap().clone();
     
-    // Try to load from VODKA settings.ini
     if let Some(ref vodka_path) = settings.vodka_path {
         let settings_ini = PathBuf::from(vodka_path).join("settings.ini");
         if settings_ini.exists() {
-            return parse_vodka_settings(&settings_ini).await;
+            return parse_vodka_settings(&settings_ini).await
+                .map_err(|e| format!("Failed to parse settings: {}", e));
         }
     }
     
@@ -251,7 +239,8 @@ pub async fn set_graphics_settings(
     
     if let Some(ref vodka_path) = launcher_settings.vodka_path {
         let settings_ini = PathBuf::from(vodka_path).join("settings.ini");
-        write_vodka_settings(&settings_ini, &settings).await?;
+        write_vodka_settings(&settings_ini, &settings).await
+            .map_err(|e| format!("Failed to write settings: {}", e))?;
     }
     
     Ok(())
@@ -279,7 +268,6 @@ pub async fn get_runtimes_status(
                 let runtime_path = runtime_dir.join(runtime.name.to_lowercase().replace(' ', "-"));
                 if runtime_path.exists() {
                     runtime.installed = true;
-                    // Try to read version
                     if let Ok(version) = read_runtime_version(&runtime_path).await {
                         runtime.version = Some(version);
                     }
@@ -335,11 +323,9 @@ pub async fn install_runtime(
 }
 
 async fn detect_game_version(path: &Path) -> Result<String> {
-    // Check for MicrosoftGame.config or appxmanifest.xml
     let config_file = path.join("MicrosoftGame.config");
     if config_file.exists() {
         let content = tokio::fs::read_to_string(&config_file).await?;
-        // Parse version from config
         if let Some(start) = content.find("<Version>") {
             let start = start + 9;
             if let Some(end) = content[start..].find("</Version>") {
@@ -348,7 +334,6 @@ async fn detect_game_version(path: &Path) -> Result<String> {
         }
     }
     
-    // Check appxmanifest.xml
     let manifest = path.join("AppxManifest.xml");
     if manifest.exists() {
         let content = tokio::fs::read_to_string(&manifest).await?;
@@ -364,11 +349,9 @@ async fn detect_game_version(path: &Path) -> Result<String> {
 }
 
 async fn detect_game_build(path: &Path) -> Result<String> {
-    // Try to get build from executable
     let exe = path.join("game_scarlett_master.exe");
     if exe.exists() {
-        // Could use goblin to parse PE and get version info
-        return Ok("1.0.2.1".to_string()); // Known supported build
+        return Ok("1.0.2.1".to_string());
     }
     Ok("Unknown".to_string())
 }
@@ -385,7 +368,8 @@ async fn detect_vodka_version(path: &Path) -> Result<String> {
 }
 
 async fn parse_vodka_settings(path: &Path) -> Result<GraphicsSettings> {
-    let content = tokio::fs::read_to_string(path).await?;
+    let content = tokio::fs::read_to_string(path).await
+        .context("Failed to read settings")?;
     let mut settings = GraphicsSettings::default();
     
     for line in content.lines() {
@@ -477,15 +461,16 @@ ray_tracing_quality = {}
         settings.ray_tracing_quality,
     );
     
-    tokio::fs::write(path, content).await?;
+    tokio::fs::write(path, content).await
+        .context("Failed to write settings")?;
     Ok(())
 }
 
 async fn read_runtime_version(path: &Path) -> Result<String> {
-    // Try to read version from a version file or executable
     let version_file = path.join("version.txt");
     if version_file.exists() {
-        return Ok(tokio::fs::read_to_string(version_file).await?.trim().to_string());
+        return Ok(tokio::fs::read_to_string(version_file).await
+            .context("Failed to read version")?.trim().to_string());
     }
     Ok("Unknown".to_string())
 }
@@ -498,7 +483,7 @@ impl Default for GraphicsSettings {
             vsync: false,
             upscaler: "dlss".to_string(),
             upscaler_mode: "quality".to_string(),
-            frame_generation: "2x".to_string(),
+            frame_generation: "off".to_string(),
             reflex: true,
             hdr_enabled: false,
             hdr_peak_brightness: 1000,

@@ -1,22 +1,15 @@
 [workspace]
 resolver = "2"
+package.edition = "2021"
+package.rust-version = "1.80"
+package.version = "0.1.0"
+package.publish = false
+package.license = "MPL-2.0"
 members = [
-    # VODKA crates
-    "vodka/crates/larp-core",
-    "vodka/crates/larp-deflate",
-    "vodka/crates/larp-formats",
-    "vodka/crates/larp-game",
-    "vodka/crates/larp-gpu",
-    "vodka/crates/larp-hle",
-    "vodka/crates/larp-loader",
-    "vodka/crates/larp-opus",
-    "vodka/crates/larp-ultrawide",
-    "vodka/apps/larp",
     # VI:MP server (Rust)
     "vimp/vimp-core/server",
-    # VI:MP hook (if it has Rust components - check later)
     # Launcher Tauri backend
-    "vodka/launcher/src-tauri",
+    "src-tauri",
 ]
 
 [workspace.dependencies]
@@ -117,7 +110,7 @@ uuid = { version = "1.8", features = ["serde", "v4", "v7"] }
 mlua = { version = "0.9", features = ["lua54", "vendored", "send", "serialize", "async"] }
 
 # Tauri
-tauri = { version = "2.0", features = ["macros"] }
+tauri = { version = "2.0", features = [] }
 tauri-plugin-dialog = "2.0"
 tauri-plugin-fs = "2.0"
 tauri-plugin-opener = "2.0"

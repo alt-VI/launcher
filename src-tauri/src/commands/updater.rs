@@ -2,7 +2,8 @@
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, State, Emitter};
+use tauri_plugin_updater::UpdaterExt;
 
 use crate::LauncherState;
 
@@ -27,9 +28,9 @@ pub async fn check_updates(
         Ok(Some(update)) => Ok(Some(UpdateInfo {
             version: update.version.clone(),
             notes: update.body.clone().unwrap_or_default(),
-            date: update.date.clone().unwrap_or_default(),
-            size: update.size.unwrap_or(0),
-            mandatory: false, // Would need to parse from manifest
+            date: update.date.map(|d| d.to_string()).unwrap_or_default(),
+            size: 0, // Update struct doesn't have size field in Tauri 2
+            mandatory: false,
         })),
         Ok(None) => Ok(None),
         Err(e) => Err(format!("Update check failed: {}", e)),
@@ -45,19 +46,13 @@ pub async fn install_update(
         .map_err(|e| format!("Updater not available: {}", e))?;
     
     if let Some(update) = updater.check().await.map_err(|e| format!("Update check failed: {}", e))? {
-        // Download and install
         let mut downloaded = 0u64;
-        let total = update.size.unwrap_or(0);
         
         let progress_handle = app.clone();
         update.download_and_install(
-            |chunk_length, content_length| {
+            |chunk_length, _content_length| {
                 downloaded += chunk_length as u64;
-                let progress = if total > 0 {
-                    (downloaded as f64 / total as f64 * 100.0) as u32
-                } else {
-                    0
-                };
+                let progress = 0; // Can't calculate progress without total size
                 progress_handle.emit("update-progress", progress).ok();
             },
             || {

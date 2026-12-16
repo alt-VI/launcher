@@ -27,7 +27,6 @@ pub async fn get_vodka_info(vodka_path: &PathBuf) -> Result<VodkaInfo> {
         anyhow::bail!("vodka.exe not found");
     }
     
-    // Get version
     let output = Command::new(&exe).arg("--version").output().await?;
     let version = if output.status.success() {
         String::from_utf8_lossy(&output.stdout).trim().to_string()
@@ -35,7 +34,6 @@ pub async fn get_vodka_info(vodka_path: &PathBuf) -> Result<VodkaInfo> {
         "Unknown".to_string()
     };
     
-    // Check runtimes
     let mut runtimes = Vec::new();
     let runtime_dir = vodka_path.join("runtimes");
     if runtime_dir.exists() {
@@ -54,7 +52,6 @@ pub async fn get_vodka_info(vodka_path: &PathBuf) -> Result<VodkaInfo> {
         }
     }
     
-    // Calculate shader cache size
     let shader_cache_size = calculate_shader_cache_size(vodka_path).await.unwrap_or(0);
     
     Ok(VodkaInfo {

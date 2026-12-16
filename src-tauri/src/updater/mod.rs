@@ -2,7 +2,7 @@
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 use tauri_plugin_updater::UpdaterExt;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -21,8 +21,8 @@ pub async fn check_for_updates(app: &AppHandle) -> Result<Option<UpdateInfo>> {
         Some(update) => Ok(Some(UpdateInfo {
             version: update.version,
             notes: update.body.unwrap_or_default(),
-            date: update.date.unwrap_or_default(),
-            size: update.size.unwrap_or(0),
+            date: update.date.map(|d| d.to_string()).unwrap_or_default(),
+            size: 0,
             mandatory: false,
         })),
         None => Ok(None),
@@ -33,23 +33,15 @@ pub async fn install_update(app: &AppHandle) -> Result<()> {
     let updater = app.updater()?;
     
     if let Some(update) = updater.check().await? {
-        let mut downloaded = 0u64;
-        let total = update.size.unwrap_or(0);
-        
         let app_handle = app.clone();
+        let app_handle2 = app.clone();
         update.download_and_install(
-            move |chunk_length, content_length| {
-                downloaded += chunk_length as u64;
-                let progress = if total > 0 {
-                    (downloaded as f64 / total as f64 * 100.0) as u32
-                } else {
-                    0
-                };
+            move |chunk_length, _content_length| {
+                let progress = 0;
                 app_handle.emit("update-progress", progress).ok();
             },
-            || {
-                // Install callback
-                app_handle.emit("update-installing", ()).ok();
+            move || {
+                app_handle2.emit("update-installing", ()).ok();
             },
         ).await?;
         
@@ -66,9 +58,7 @@ pub async fn get_current_version() -> String {
 pub fn setup_updater(app: &AppHandle) -> Result<()> {
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
-        // Check for updates on startup
         if let Ok(Some(_)) = check_for_updates(&handle).await {
-            // Update available, notify UI
             handle.emit("update-available", ()).ok();
         }
     });
