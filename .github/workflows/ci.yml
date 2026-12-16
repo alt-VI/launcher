@@ -1,0 +1,232 @@
+name: CI/CD
+
+on:
+    push:
+        branches: [main, develop]
+    pull_request:
+        branches: [main, develop]
+    release:
+        types: [published]
+
+env:
+    CARGO_TERM_COLOR: always
+    RUSTFLAGS: "-C target-cpu=x86-64-v3"
+
+jobs:
+    # Rust checks
+    rust-check:
+        name: Rust Check
+        runs-on: windows-latest
+        steps:
+            - uses: actions/checkout@v4
+            
+            - name: Install Rust toolchain
+              uses: dtolnay/rust-toolchain@stable
+              with:
+                  components: rustfmt, clippy
+            
+            - name: Cache cargo
+              uses: actions/cache@v4
+              with:
+                  path: |
+                      ~/.cargo/bin
+                      ~/.cargo/registry/index
+                      ~/.cargo/registry/cache
+                      ~/.cargo/git/db
+                      target
+                  key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+            
+            - name: Install dependencies
+              run: |
+                  rustup component add llvm-tools-preview
+                  cargo install cargo-audit cargo-deny
+            
+            - name: Check formatting
+              run: cargo fmt --all -- --check
+            
+            - name: Run clippy
+              run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+            
+            - name: Check dependencies
+              run: cargo deny check advisories
+            
+            - name: Run tests
+              run: cargo test --workspace --all-features
+            
+            - name: Build release
+              run: cargo build --workspace --release --all-features
+
+    # Frontend checks
+    frontend-check:
+        name: Frontend Check
+        runs-on: windows-latest
+        steps:
+            - uses: actions/checkout@v4
+            
+            - name: Setup Node.js
+              uses: actions/setup-node@v4
+              with:
+                  node-version: '22'
+                  cache: 'pnpm'
+            
+            - name: Install pnpm
+              run: corepack enable pnpm
+            
+            - name: Install dependencies
+              run: pnpm install --frozen-lockfile
+              working-directory: .
+            
+            - name: Type check
+              run: pnpm tsc --noEmit
+            
+            - name: Lint
+              run: pnpm lint
+            
+            - name: Test
+              run: pnpm test
+            
+            - name: Build
+              run: pnpm build
+
+    # Tauri build
+    tauri-build:
+        name: Tauri Build
+        runs-on: windows-latest
+        needs: [rust-check, frontend-check]
+        if: github.event_name == 'push' || github.event_name == 'release'
+        steps:
+            - uses: actions/checkout@v4
+            
+            - name: Setup Node.js
+              uses: actions/setup-node@v4
+              with:
+                  node-version: '22'
+                  cache: 'pnpm'
+            
+            - name: Install pnpm
+              run: corepack enable pnpm
+            
+            - name: Install Rust toolchain
+              uses: dtolnay/rust-toolchain@stable
+            
+            - name: Cache cargo
+              uses: actions/cache@v4
+              with:
+                  path: |
+                      ~/.cargo/bin
+                      ~/.cargo/registry/index
+                      ~/.cargo/registry/cache
+                      ~/.cargo/git/db
+                      target
+                  key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+            
+            - name: Install frontend dependencies
+              run: pnpm install --frozen-lockfile
+              working-directory: .
+            
+            - name: Build Tauri app
+              uses: tauri-apps/tauri-action@v0
+              env:
+                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+                  TAURI_SIGNING_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_KEY_PASSWORD }}
+              with:
+                  tagName: v__VERSION__
+                  releaseName: 'alt-VI Launcher v__VERSION__'
+                  releaseBody: 'See the assets to download this version and install.'
+                  releaseDraft: true
+                  prerelease: false
+                  args: --target x86_64-pc-windows-msvc
+
+    # NSIS Installer build
+    installer-build:
+        name: NSIS Installer Build
+        runs-on: windows-latest
+        needs: [tauri-build]
+        if: github.event_name == 'release'
+        steps:
+            - uses: actions/checkout@v4
+            
+            - name: Download Tauri artifacts
+              uses: actions/download-artifact@v4
+              with:
+                  name: tauri-artifacts
+                  path: artifacts
+            
+            - name: Install NSIS
+              run: choco install nsis
+            
+            - name: Build NSIS installer
+              run: |
+                  # This would use the SixM build script approach
+                  # makensis /DOUTPUT="installer" setup/SixM.nsi
+                  echo "NSIS installer build would go here"
+            
+            - name: Sign installer
+              run: |
+                  # SignTool sign /fd sha256 /tr http://timestamp.digicert.com /td sha256 installer/alt-VI-Setup.exe
+                  echo "Signing would go here"
+            
+            - name: Upload installer
+              uses: actions/upload-artifact@v4
+              with:
+                  name: installer
+                  path: installer/*.exe
+
+    # Publish release
+    publish-release:
+        name: Publish Release
+        runs-on: windows-latest
+        needs: [installer-build]
+        if: github.event_name == 'release'
+        steps:
+            - uses: actions/download-artifact@v4
+              with:
+                  name: installer
+                  path: installer
+            
+            - name: Upload to GitHub Release
+              uses: softprops/action-gh-release@v1
+              with:
+                  files: installer/*.exe
+                  generate_release_notes: true
+              env:
+                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    # Update feed generation (SixM style)
+    update-feed:
+        name: Generate Update Feed
+        runs-on: windows-latest
+        needs: [publish-release]
+        if: github.event_name == 'release'
+        steps:
+            - uses: actions/checkout@v4
+            
+            - name: Generate update feed
+              run: |
+                  # This would use New-UpdateFeed.ps1 approach
+                  # Generate signed update feed for auto-updater
+                  echo "Update feed generation would go here"
+            
+            - name: Upload feed
+              run: |
+                  # Upload to downloads.alt-vi.com
+                  echo "Feed upload would go here"
+
+    # Security audit
+    security-audit:
+        name: Security Audit
+        runs-on: windows-latest
+        steps:
+            - uses: actions/checkout@v4
+            
+            - name: Install Rust toolchain
+              uses: dtolnay/rust-toolchain@stable
+            
+            - name: Audit Rust dependencies
+              run: cargo audit
+            
+            - name: Audit Node dependencies
+              run: |
+                  corepack enable pnpm
+                  pnpm audit --prod
