@@ -12,7 +12,19 @@ use futures_util::{SinkExt, StreamExt};
 
 use crate::mp::types::*;
 
-const MASTERLIST_URL: &str = "https://masterlist.vimp.app";
+/// Masterlist URL - uses VI:MP's public masterlist (https://masterlist.vimp.app)
+/// Can be overridden via MASTERLIST_URL environment variable for alt-VI deployment
+fn masterlist_url() -> String {
+    std::env::var("MASTERLIST_URL")
+        .unwrap_or_else(|_| "https://masterlist.vimp.app".to_string())
+}
+
+/// Resources API URL - uses VI:MP's public resources (https://resources.vimp.app)
+/// Can be overridden via RESOURCES_URL environment variable for alt-VI deployment
+fn resources_url() -> String {
+    std::env::var("RESOURCES_URL")
+        .unwrap_or_else(|_| "https://resources.vimp.app".to_string())
+}
 
 pub struct VimpClient {
     client: Client,
@@ -63,7 +75,7 @@ impl VimpClient {
     }
     
     pub async fn fetch_server_list(&self) -> Result<Vec<Server>> {
-        let url = format!("{}/api/servers", MASTERLIST_URL);
+        let url = format!("{}/api/servers", masterlist_url());
         let response = self.client.get(&url).send().await?;
         
         if !response.status().is_success() {
@@ -75,7 +87,7 @@ impl VimpClient {
     }
     
     pub async fn fetch_server_info(&self, server_id: &str) -> Result<ServerInfo> {
-        let url = format!("{}/api/servers/{}/info", MASTERLIST_URL, server_id);
+        let url = format!("{}/api/servers/{}/info", masterlist_url(), server_id);
         let response = self.client.get(&url).send().await?;
         
         if !response.status().is_success() {
@@ -240,7 +252,7 @@ fn parse_binary_message(data: &[u8]) -> Result<VimpEvent> {
 
 pub async fn download_resource(resource_name: &str, dest: &PathBuf) -> Result<()> {
     let client = Client::new();
-    let url = format!("https://resources.vimp.app/api/resources/{}/download", resource_name);
+    let url = format!("{}/api/resources/{}/download", resources_url(), resource_name);
     
     let response = client.get(&url).send().await?;
     
@@ -256,7 +268,7 @@ pub async fn download_resource(resource_name: &str, dest: &PathBuf) -> Result<()
 
 pub async fn search_resources(query: &str) -> Result<Vec<Resource>> {
     let client = Client::new();
-    let url = format!("https://resources.vimp.app/api/resources/search?q={}", urlencoding::encode(query));
+    let url = format!("{}/api/resources/search?q={}", resources_url(), urlencoding::encode(query));
     
     let response = client.get(&url).send().await?;
     
