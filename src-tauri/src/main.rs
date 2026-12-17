@@ -119,6 +119,12 @@ fn main() {
             get_app_cache_dir,
         ])
         .setup(|app| {
+            // Create the main window (since create: false in tauri.conf.json)
+            if let Some(window) = app.get_webview_window("main") {
+                window.show().ok();
+                window.set_focus().ok();
+            }
+            
             // Use the fast-fail updater from the updater module
             if let Err(e) = updater::setup_updater(&app.handle()) {
                 tracing::warn!("Failed to setup updater: {}", e);
