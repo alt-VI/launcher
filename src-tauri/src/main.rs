@@ -15,7 +15,6 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_fs::FsExt;
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_shell::ShellExt;
-use tauri_plugin_updater::UpdaterExt;
 
 // Import command modules
 mod commands;
@@ -120,29 +119,13 @@ fn main() {
             get_app_cache_dir,
         ])
         .setup(|app| {
-            let handle = app.handle().clone();
-            tauri::async_runtime::spawn(async move {
-                if let Err(e) = check_for_updates_background(handle).await {
-                    tracing::warn!("Background update check failed: {}", e);
-                }
-            });
+            // Use the fast-fail updater from the updater module
+            if let Err(e) = updater::setup_updater(&app.handle()) {
+                tracing::warn!("Failed to setup updater: {}", e);
+            }
             Ok(())
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
 
-async fn check_for_updates_background(handle: tauri::AppHandle) -> Result<()> {
-    let updater = handle.updater()?;
-    if let Some(update) = updater.check().await? {
-        tracing::info!("Update available: {}", update.version);
-        // Create a serializable version of the update info
-        let update_info = serde_json::json!({
-            "version": update.version,
-            "body": update.body,
-            "date": update.date.map(|d| d.to_string()),
-        });
-        handle.emit("update-available", update_info).ok();
-    }
-    Ok(())
-}
