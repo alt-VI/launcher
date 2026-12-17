@@ -1,4 +1,4 @@
-//! Auto-updater integration with retry logic
+//! Auto-updater integration with fast fail retry logic
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -16,13 +16,17 @@ pub struct UpdateInfo {
     pub mandatory: bool,
 }
 
-const UPDATE_CHECK_TIMEOUT: Duration = Duration::from_secs(3);
-const MAX_RETRIES: u32 = 2;
+/// Total timeout for update check (fail fast - 1.5s max total)
+const UPDATE_CHECK_TIMEOUT: Duration = Duration::from_millis(1500);
+/// Single attempt timeout
+const ATTEMPT_TIMEOUT: Duration = Duration::from_millis(800);
+/// Max retries (1 retry = 2 attempts max)
+const MAX_RETRIES: u32 = 1;
 
 async fn check_with_timeout(app: &AppHandle) -> Result<Option<tauri_plugin_updater::Update>> {
     let updater = app.updater()?;
-    timeout(UPDATE_CHECK_TIMEOUT, updater.check()).await
-        .map_err(|_| anyhow::anyhow!("Update check timed out after 3s"))?
+    timeout(ATTEMPT_TIMEOUT, updater.check()).await
+        .map_err(|_| anyhow::anyhow!("Update check timed out after {}ms", ATTEMPT_TIMEOUT.as_millis()))?
         .map_err(|e| anyhow::anyhow!("Update check failed: {}", e))
 }
 
@@ -44,16 +48,17 @@ pub async fn check_for_updates(app: &AppHandle) -> Result<Option<UpdateInfo>> {
             Err(e) => {
                 last_error = Some(e);
                 if attempt < MAX_RETRIES {
-                    log::warn!("Update check attempt {} failed, retrying in 1s: {}", attempt + 1, last_error.as_ref().unwrap());
-                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    log::warn!("Update check attempt {} failed: {}", attempt + 1, last_error.as_ref().unwrap());
+                    // Small delay before retry
+                    tokio::time::sleep(Duration::from_millis(200)).await;
                 }
             }
         }
     }
     
-    // All retries failed - log error but don't block the app
+    // All retries failed - log but don't block
     if let Some(e) = last_error {
-        log::error!("Update check failed after {} retries: {}. Continuing without update check.", MAX_RETRIES + 1, e);
+        log::debug!("Update check failed (offline?): {}. Skipping.", e);
     }
     
     Ok(None)
@@ -87,10 +92,21 @@ pub async fn get_current_version() -> String {
 
 pub fn setup_updater(app: &AppHandle) -> Result<()> {
     let handle = app.clone();
+    // Fire and forget - completely non-blocking
     tauri::async_runtime::spawn(async move {
-        // Run update check with retry logic in background
-        if let Ok(Some(_)) = check_for_updates(&handle).await {
-            handle.emit("update-available", ()).ok();
+        // Use a short overall timeout wrapper
+        let check_future = check_for_updates(&handle);
+        let timeout_future = tokio::time::sleep(UPDATE_CHECK_TIMEOUT);
+        
+        tokio::select! {
+            result = check_future => {
+                if let Ok(Some(_)) = result {
+                    handle.emit("update-available", ()).ok();
+                }
+            }
+            _ = timeout_future => {
+                log::debug!("Update check timed out after {}ms, skipping", UPDATE_CHECK_TIMEOUT.as_millis());
+            }
         }
     });
     
