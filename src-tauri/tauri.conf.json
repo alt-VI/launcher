@@ -12,7 +12,7 @@
   "app": {
     "windows": [{
       "label": "main",
-      "create": false,
+      "create": true,
       "title": "alt-VI Launcher",
       "decorations": false,
       "width": 1040,
@@ -22,7 +22,7 @@
       "backgroundColor": "#0c0b0a"
     }],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
     }
   },
   "bundle": {
@@ -39,7 +39,7 @@
   "plugins": {
     "updater": {
       "endpoints": ["https://releases.alt-vi.com/{{target}}/{{current_version}}"],
-      "dialog": true,
+      "dialog": false,
       "pubkey": ""
     }
   }

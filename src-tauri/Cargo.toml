@@ -6,6 +6,11 @@ authors = ["alt-VI Team"]
 edition = "2021"
 license = "MPL-2.0"
 
+[features]
+# Enabled by `tauri build` (and release builds) so the bundled frontend in
+# `frontendDist` is embedded instead of loading `devUrl`.
+custom-protocol = ["tauri/custom-protocol"]
+
 [dependencies]
 tauri = { workspace = true }
 tauri-plugin-dialog = { workspace = true }

@@ -1,7 +1,10 @@
 // Mods Page
 import { createElement, createSVG } from '../utils/dom';
+import { useNotificationStore } from '../stores/notifications';
 
 export function ModsPage() {
+  const notifications = useNotificationStore;
+
   const page = createElement('div', { id: 'page-mods', class: 'page' }, [
     createElement('div', { class: 'page-header' }, [
       createElement('div', {}, [
@@ -163,33 +166,151 @@ export function ModsPage() {
   
   // Event listeners
   page.querySelector('#open-mods-folder')?.addEventListener('click', async () => {
-    await window.__TAURI__.invoke('open_mods_folder');
+    try {
+      await window.__TAURI__.invoke('open_mods_folder');
+    } catch (e: any) {
+      notifications.add({ title: 'Error', message: String(e?.message || e), level: 'error' });
+    }
   });
   
   page.querySelector('#refresh-mods')?.addEventListener('click', loadMods);
   
   page.querySelector('#create-lua-script')?.addEventListener('click', async () => {
-    await window.__TAURI__.invoke('create_new_lua_script');
+    try {
+      const path = await window.__TAURI__.invoke('create_new_lua_script');
+      notifications.add({
+        title: 'Script Created',
+        message: path ? `Created ${path}` : 'New Lua script created.',
+        level: 'success',
+      });
+      await loadMods();
+    } catch (e: any) {
+      console.error('Create script failed:', e);
+      notifications.add({
+        title: 'Create Script Failed',
+        message: String(e?.message || e),
+        level: 'error',
+      });
+    }
   });
   
   page.querySelector('#open-scripts-folder')?.addEventListener('click', async () => {
-    await window.__TAURI__.invoke('open_scripts_folder');
+    try {
+      await window.__TAURI__.invoke('open_scripts_folder');
+    } catch (e: any) {
+      notifications.add({ title: 'Error', message: String(e?.message || e), level: 'error' });
+    }
+  });
+
+  // VISE buttons: VISE lives in the mods folder, so open it for management.
+  page.querySelector('#vise-manage')?.addEventListener('click', async () => {
+    try {
+      await window.__TAURI__.invoke('open_mods_folder');
+      notifications.add({
+        title: 'VISE',
+        message: 'VISE files are managed in the mods folder (vise-luau.asi and plugins).',
+        level: 'info',
+      });
+    } catch (e: any) {
+      notifications.add({ title: 'Error', message: String(e?.message || e), level: 'error' });
+    }
+  });
+
+  page.querySelector('#vise-plugins')?.addEventListener('click', async () => {
+    try {
+      await window.__TAURI__.invoke('open_mods_folder');
+      notifications.add({
+        title: 'VISE Plugins',
+        message: 'Place VISE plugin files in the mods folder to load them.',
+        level: 'info',
+      });
+    } catch (e: any) {
+      notifications.add({ title: 'Error', message: String(e?.message || e), level: 'error' });
+    }
+  });
+
+  // Mod table action delegation (toggle / remove / edit)
+  page.addEventListener('click', async (e) => {
+    const btn = (e.target as HTMLElement).closest('button[data-action]') as HTMLButtonElement | null;
+    if (!btn) return;
+    const action = btn.getAttribute('data-action');
+    const name = btn.getAttribute('data-name');
+    const kind = btn.getAttribute('data-kind');
+    if (!action || !name || !kind) return;
+
+    btn.disabled = true;
+    try {
+      if (action === 'toggle') {
+        await window.__TAURI__.invoke('toggle_mod', { kind, name });
+        notifications.add({
+          title: 'Mod Updated',
+          message: `${name} ${kind === 'lua' ? 'script' : 'mod'} toggled.`,
+          level: 'success',
+        });
+      } else if (action === 'remove') {
+        if (!confirm(`Remove ${kind === 'lua' ? 'script' : 'mod'} "${name}"? This cannot be undone.`)) {
+          btn.disabled = false;
+          return;
+        }
+        await window.__TAURI__.invoke('remove_mod', { kind, name });
+        notifications.add({
+          title: 'Mod Removed',
+          message: `${name} was removed.`,
+          level: 'success',
+        });
+      } else if (action === 'edit') {
+        await window.__TAURI__.invoke('edit_mod', { kind, name });
+      }
+      await loadMods();
+    } catch (err: any) {
+      console.error('Mod action failed:', err);
+      notifications.add({
+        title: 'Mod Action Failed',
+        message: String(err?.message || err),
+        level: 'error',
+      });
+      btn.disabled = false;
+    }
   });
   
   async function loadMods() {
     try {
       const mods = await window.__TAURI__.invoke('get_installed_mods');
       renderMods(mods);
-    } catch (e) {
+    } catch (e: any) {
       console.error('Failed to load mods:', e);
+      notifications.add({
+        title: 'Failed to Load Mods',
+        message: String(e?.message || e),
+        level: 'error',
+      });
     }
   }
   
   function renderMods(mods: any) {
+    const allMods = [...(mods.asi || []), ...(mods.dll || []), ...(mods.lua || [])];
+    const viseMods = allMods.filter((m: any) =>
+      String(m.name || '').toLowerCase().includes('vise') ||
+      String(m.filename || '').toLowerCase().includes('vise')
+    );
+    const loader = allMods.find((m: any) =>
+      String(m.filename || '').toLowerCase().includes('vise-luau') ||
+      String(m.filename || '').toLowerCase().includes('viseloader')
+    );
+    const loaderStatus = page.querySelector('#vise-loader-status');
+    const pluginsCount = page.querySelector('#vise-plugins-count');
+    if (loaderStatus) loaderStatus.textContent = loader ? (loader.enabled ? 'Installed' : 'Installed (disabled)') : 'Not installed';
+    if (pluginsCount) pluginsCount.textContent = String(Math.max(0, viseMods.length - (loader ? 1 : 0)));
+
     // ASI
     const asiTbody = page.querySelector('#asi-tbody');
     if (asiTbody && mods.asi) {
       asiTbody.innerHTML = '';
+      if (mods.asi.length === 0) {
+        asiTbody.appendChild(createElement('tr', {}, [
+          createElement('td', { colspan: '4', class: 'text-center text-muted py-8' }, 'No ASI plugins found'),
+        ]));
+      }
       mods.asi.forEach((mod: any) => {
         const row = createElement('tr', {}, [
           createElement('td', {}, mod.name),
@@ -198,9 +319,9 @@ export function ModsPage() {
           ]),
           createElement('td', {}, mod.version || 'Unknown'),
           createElement('td', {}, [
-            createElement('button', { class: 'btn btn-ghost btn-sm', 'data-action': 'toggle', 'data-name': mod.name }, 
+            createElement('button', { class: 'btn btn-ghost btn-sm', 'data-action': 'toggle', 'data-kind': 'asi', 'data-name': mod.name }, 
               mod.enabled ? 'Disable' : 'Enable'),
-            createElement('button', { class: 'btn btn-ghost btn-sm', 'data-action': 'remove', 'data-name': mod.name }, 'Remove'),
+            createElement('button', { class: 'btn btn-ghost btn-sm', 'data-action': 'remove', 'data-kind': 'asi', 'data-name': mod.name }, 'Remove'),
           ]),
         ]);
         asiTbody.appendChild(row);
@@ -211,6 +332,11 @@ export function ModsPage() {
     const dllTbody = page.querySelector('#dll-tbody');
     if (dllTbody && mods.dll) {
       dllTbody.innerHTML = '';
+      if (mods.dll.length === 0) {
+        dllTbody.appendChild(createElement('tr', {}, [
+          createElement('td', { colspan: '4', class: 'text-center text-muted py-8' }, 'No DLL mods found'),
+        ]));
+      }
       mods.dll.forEach((mod: any) => {
         const row = createElement('tr', {}, [
           createElement('td', {}, mod.name),
@@ -219,9 +345,9 @@ export function ModsPage() {
           ]),
           createElement('td', {}, mod.description || 'No description'),
           createElement('td', {}, [
-            createElement('button', { class: 'btn btn-ghost btn-sm', 'data-action': 'toggle', 'data-name': mod.name }, 
+            createElement('button', { class: 'btn btn-ghost btn-sm', 'data-action': 'toggle', 'data-kind': 'dll', 'data-name': mod.name }, 
               mod.enabled ? 'Disable' : 'Enable'),
-            createElement('button', { class: 'btn btn-ghost btn-sm', 'data-action': 'remove', 'data-name': mod.name }, 'Remove'),
+            createElement('button', { class: 'btn btn-ghost btn-sm', 'data-action': 'remove', 'data-kind': 'dll', 'data-name': mod.name }, 'Remove'),
           ]),
         ]);
         dllTbody.appendChild(row);
@@ -232,6 +358,11 @@ export function ModsPage() {
     const luaTbody = page.querySelector('#lua-tbody');
     if (luaTbody && mods.lua) {
       luaTbody.innerHTML = '';
+      if (mods.lua.length === 0) {
+        luaTbody.appendChild(createElement('tr', {}, [
+          createElement('td', { colspan: '4', class: 'text-center text-muted py-8' }, 'No Lua scripts found'),
+        ]));
+      }
       mods.lua.forEach((mod: any) => {
         const row = createElement('tr', {}, [
           createElement('td', {}, mod.name),
@@ -240,10 +371,10 @@ export function ModsPage() {
             createElement('span', { class: `status ${mod.enabled ? 'online' : 'offline'}` }, mod.enabled ? 'Enabled' : 'Disabled'),
           ]),
           createElement('td', {}, [
-            createElement('button', { class: 'btn btn-ghost btn-sm', 'data-action': 'toggle', 'data-name': mod.name }, 
+            createElement('button', { class: 'btn btn-ghost btn-sm', 'data-action': 'toggle', 'data-kind': 'lua', 'data-name': mod.name }, 
               mod.enabled ? 'Disable' : 'Enable'),
-            createElement('button', { class: 'btn btn-ghost btn-sm', 'data-action': 'edit', 'data-name': mod.name }, 'Edit'),
-            createElement('button', { class: 'btn btn-ghost btn-sm', 'data-action': 'remove', 'data-name': mod.name }, 'Remove'),
+            createElement('button', { class: 'btn btn-ghost btn-sm', 'data-action': 'edit', 'data-kind': 'lua', 'data-name': mod.name }, 'Edit'),
+            createElement('button', { class: 'btn btn-ghost btn-sm', 'data-action': 'remove', 'data-kind': 'lua', 'data-name': mod.name }, 'Remove'),
           ]),
         ]);
         luaTbody.appendChild(row);

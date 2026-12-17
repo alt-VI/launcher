@@ -1,11 +1,27 @@
 // alt-VI Launcher - Main entry point
 import './style.css';
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { createApp } from './app';
 import { setupIpc } from './utils/ipc';
 import { useSettingsStore } from './stores/settings';
 import { useGameStore } from './stores/game';
 import { useVimpStore } from './stores/vimp';
 import { useNotificationStore } from './stores/notifications';
+
+// Provide the `window.__TAURI__` helpers used across the UI on top of the
+// officially bundled @tauri-apps/api modules. This works without needing
+// `withGlobalTauri` and exposes the exact shape the UI expects.
+window.__TAURI__ = {
+  invoke,
+  event: {
+    listen,
+  },
+  window: {
+    current: () => getCurrentWindow(),
+  },
+};
 
 // Initialize stores
 const settingsStore = useSettingsStore;
@@ -16,6 +32,30 @@ const notificationStore = useNotificationStore;
 // Load settings on startup
 await settingsStore.load();
 
+// Sync username/character from settings into the VI:MP store
+if (settingsStore.state.settings.vimp_username) {
+  vimpStore.setUsername(settingsStore.state.settings.vimp_username);
+}
+if (settingsStore.state.settings.character_name) {
+  vimpStore.setCharacter(settingsStore.state.settings.character_name);
+}
+
+// Load the locally added servers (persisted in servers.json)
+try {
+  const serverStore = await invoke<any>('get_added_servers');
+  vimpStore.setServerStore(serverStore);
+} catch (e) {
+  console.error('Failed to load added servers:', e);
+}
+
+// Load initial game/runtime status so the Play page reflects bundled runtimes
+try {
+  const status = await invoke<any>('get_game_status');
+  gameStore.updateStatus(status);
+} catch (e) {
+  console.error('Failed to load game status:', e);
+}
+
 // Setup IPC listeners
 setupIpc();
 
@@ -23,66 +63,11 @@ setupIpc();
 const app = createApp();
 app.mount('#app');
 
-// Check for updates on startup
-if (settingsStore.state.settings.check_updates_on_start) {
-  checkForUpdates();
-}
+// Handle notification close events
+window.addEventListener('notification-close', ((e: CustomEvent) => {
+  const id = e.detail;
+  notificationStore.remove(id);
+}) as EventListener);
 
-async function checkForUpdates() {
-  try {
-    const update = await window.__TAURI__.invoke('check_updates');
-    if (update) {
-      notificationStore.add({
-        title: 'Update Available',
-        message: `Version ${update.version} is available`,
-        level: 'info',
-      });
-    }
-  } catch (e) {
-    console.error('Update check failed:', e);
-  }
-}
-
-// Handle launcher events
-if (window.__TAURI__) {
-  window.__TAURI__.event.listen('launcher-event', (event: any) => {
-    const payload = event.payload;
-    switch (payload.type) {
-      case 'GameLaunched':
-        gameStore.setRunning(true);
-        break;
-      case 'GameExited':
-        gameStore.setRunning(false);
-        break;
-      case 'VimpConnected':
-        vimpStore.setConnected(true, payload.data?.server);
-        break;
-      case 'VimpDisconnected':
-        vimpStore.setConnected(false);
-        break;
-      case 'UpdateAvailable':
-        notificationStore.add({
-          title: 'Update Available',
-          message: `Version ${payload.data?.version} is available`,
-          level: 'info',
-        });
-        break;
-      case 'UpdateProgress':
-        // Update progress UI
-        break;
-      case 'Error':
-        notificationStore.add({
-          title: 'Error',
-          message: payload.data?.message,
-          level: 'error',
-        });
-        break;
-    }
-  });
-  
-  // Handle notification close events
-  window.addEventListener('notification-close', ((e: CustomEvent) => {
-    const id = e.detail;
-    notificationStore.remove(id);
-  }) as EventListener);
-}
+// Update checks are performed by the Rust backend (non-blocking) and surfaced
+// via the `update-available` event. Avoid issuing a duplicate request here.

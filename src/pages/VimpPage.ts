@@ -1,9 +1,13 @@
 // VI:MP Page
 import { createElement, createSVG } from '../utils/dom';
 import { useVimpStore } from '../stores/vimp';
+import { useSettingsStore } from '../stores/settings';
+import { useNotificationStore } from '../stores/notifications';
 
 export function VimpPage() {
   const vimpStore = useVimpStore;
+  const settingsStore = useSettingsStore;
+  const notifications = useNotificationStore;
   
   const page = createElement('div', { id: 'page-vimp', class: 'page' }, [
     createElement('div', { class: 'page-header' }, [
@@ -48,6 +52,14 @@ export function VimpPage() {
                 createElement('span', { class: 'font-medium', id: 'vimp-username' }, vimpStore.state.username || 'Not set'),
               ]),
               createElement('div', {}, [
+                createElement('span', { class: 'text-muted' }, 'Online Character: '),
+                createElement('span', { class: 'font-medium', id: 'vimp-character' }, vimpStore.state.character || 'Not set'),
+              ]),
+              createElement('div', {}, [
+                createElement('span', { class: 'text-muted' }, 'Selected Server: '),
+                createElement('span', { class: 'font-medium', id: 'vimp-active-server' }, 'None'),
+              ]),
+              createElement('div', {}, [
                 createElement('span', { class: 'text-muted' }, 'Players: '),
                 createElement('span', { class: 'font-medium', id: 'vimp-players' }, `${vimpStore.state.players}`),
               ]),
@@ -56,6 +68,7 @@ export function VimpPage() {
                 createElement('span', { class: 'font-medium', id: 'vimp-ping' }, `${vimpStore.state.ping}ms`),
               ]),
             ]),
+            createElement('div', { class: 'text-sm text-muted mt-4' }, 'VI:MP, SixM and VODKA are built into alt-VI — just pick a server and join.'),
             createElement('div', { class: 'mt-4 flex gap-3' }, [
               createElement('button', { 
                 class: 'btn btn-primary', 
@@ -299,7 +312,7 @@ export function VimpPage() {
           ]),
           createElement('div', { class: 'form-group' }, [
             createElement('label', { class: 'form-label', for: 'server-port' }, 'Port'),
-            createElement('input', { type: 'number', class: 'form-input', id: 'server-port', value: '30120', min: '1', max: '65535' }),
+            createElement('input', { type: 'number', class: 'form-input', id: 'server-port', value: '7788', min: '1', max: '65535' }),
           ]),
           createElement('div', { class: 'form-group' }, [
             createElement('label', { class: 'form-label', for: 'server-max-players' }, 'Max Players'),
@@ -339,41 +352,247 @@ export function VimpPage() {
   });
   
   // VI:MP connection buttons
-  page.querySelector('#vimp-connect-btn')?.addEventListener('click', () => {
-    // Navigate to servers page to select server
-    window.dispatchEvent(new CustomEvent('navigate', { detail: 'servers' }));
+  page.querySelector('#vimp-connect-btn')?.addEventListener('click', async () => {
+    const servers = vimpStore.state.addedServers || [];
+    const activeId = vimpStore.state.activeServerId;
+    const server = servers.find((s: any) => s.id === activeId) || servers[0];
+    if (!server) {
+      // No local server yet: go add one.
+      window.dispatchEvent(new CustomEvent('navigate', { detail: 'servers' }));
+      window.dispatchEvent(new CustomEvent('open-add-server'));
+      return;
+    }
+    const username =
+      (settingsStore.state.settings.vimp_username || vimpStore.state.username || 'Player').trim() || 'Player';
+    const character =
+      server.character ||
+      settingsStore.state.settings.character_name ||
+      vimpStore.state.character ||
+      username;
+    try {
+      await window.__TAURI__.invoke('launch_multiplayer', {
+        serverId: server.id,
+        username,
+        character,
+      });
+      notifications.add({
+        title: 'Connecting',
+        message: `Launching VODKA with VI:MP + SixM and joining ${server.name} as ${character}...`,
+        level: 'success',
+      });
+    } catch (e: any) {
+      console.error('Join failed:', e);
+      notifications.add({
+        title: 'Join Failed',
+        message: String(e?.message || e),
+        level: 'error',
+      });
+    }
   });
   
   page.querySelector('#vimp-disconnect-btn')?.addEventListener('click', async () => {
     try {
       await window.__TAURI__.invoke('disconnect_vimp');
-    } catch (e) {
+      vimpStore.setConnected(false);
+      notifications.add({
+        title: 'Disconnected',
+        message: 'Disconnected from the VI:MP server.',
+        level: 'info',
+      });
+    } catch (e: any) {
       console.error('Disconnect failed:', e);
+      notifications.add({
+        title: 'Disconnect Failed',
+        message: String(e?.message || e),
+        level: 'error',
+      });
+    }
+  });
+
+  // Quick actions
+  page.querySelector('#open-vimp-folder')?.addEventListener('click', async () => {
+    try {
+      await window.__TAURI__.invoke('open_vimp_folder');
+    } catch (e: any) {
+      notifications.add({ title: 'Error', message: String(e?.message || e), level: 'error' });
+    }
+  });
+
+  page.querySelector('#open-resources-folder')?.addEventListener('click', async () => {
+    try {
+      await window.__TAURI__.invoke('open_resources_folder');
+    } catch (e: any) {
+      notifications.add({ title: 'Error', message: String(e?.message || e), level: 'error' });
+    }
+  });
+
+  page.querySelector('#open-logs-folder')?.addEventListener('click', async () => {
+    try {
+      await window.__TAURI__.invoke('open_logs_folder');
+    } catch (e: any) {
+      notifications.add({ title: 'Error', message: String(e?.message || e), level: 'error' });
     }
   });
   
-  // Voice settings (event handlers are placeholders for future implementation)
-  page.querySelector('#voice-enabled')?.addEventListener('change', () => {
-    // vimpStore.updateVoiceSettings({ enabled: (e.target as HTMLInputElement).checked });
+  // Voice settings
+  function applyVoiceSettingsToUI() {
+    const voice = vimpStore.state.voiceSettings;
+    const saved = settingsStore.state.settings;
+    const enabled = page.querySelector('#voice-enabled') as HTMLInputElement | null;
+    const ptt = page.querySelector('#voice-ptt') as HTMLInputElement | null;
+    const pttKey = page.querySelector('#voice-ptt-key') as HTMLInputElement | null;
+    const inputDevice = page.querySelector('#voice-input-device') as HTMLSelectElement | null;
+    const outputDevice = page.querySelector('#voice-output-device') as HTMLSelectElement | null;
+    const inputVol = page.querySelector('#voice-input-volume') as HTMLInputElement | null;
+    const outputVol = page.querySelector('#voice-output-volume') as HTMLInputElement | null;
+    if (enabled) enabled.checked = saved.vimp_voice_enabled;
+    if (ptt) ptt.checked = saved.vimp_voice_ptt;
+    if (pttKey) pttKey.value = saved.vimp_voice_ptt_key || 'V';
+    if (inputDevice) inputDevice.value = saved.vimp_voice_input_device || '';
+    if (outputDevice) outputDevice.value = saved.vimp_voice_output_device || '';
+    if (inputVol) inputVol.value = String(voice.input_volume ?? 1);
+    if (outputVol) outputVol.value = String(voice.output_volume ?? 1);
+  }
+
+  page.querySelector('#voice-enabled')?.addEventListener('change', (e) => {
+    const checked = (e.target as HTMLInputElement).checked;
+    vimpStore.updateVoiceSettings({ enabled: checked });
+    settingsStore.updateSetting('vimp_voice_enabled', checked);
   });
   
-  page.querySelector('#voice-ptt')?.addEventListener('change', () => {
-    // vimpStore.updateVoiceSettings({ push_to_talk: (e.target as HTMLInputElement).checked });
+  page.querySelector('#voice-ptt')?.addEventListener('change', (e) => {
+    const checked = (e.target as HTMLInputElement).checked;
+    vimpStore.updateVoiceSettings({ push_to_talk: checked });
+    settingsStore.updateSetting('vimp_voice_ptt', checked);
+  });
+
+  page.querySelector('#voice-input-device')?.addEventListener('change', (e) => {
+    const value = (e.target as HTMLSelectElement).value || null;
+    vimpStore.updateVoiceSettings({ input_device: value });
+    settingsStore.updateSetting('vimp_voice_input_device', value);
+  });
+
+  page.querySelector('#voice-output-device')?.addEventListener('change', (e) => {
+    const value = (e.target as HTMLSelectElement).value || null;
+    vimpStore.updateVoiceSettings({ output_device: value });
+    settingsStore.updateSetting('vimp_voice_output_device', value);
   });
   
-  page.querySelector('#voice-input-volume')?.addEventListener('input', () => {
-    // vimpStore.updateVoiceSettings({ input_volume: parseFloat((e.target as HTMLInputElement).value) });
+  page.querySelector('#voice-input-volume')?.addEventListener('input', (e) => {
+    vimpStore.updateVoiceSettings({ input_volume: parseFloat((e.target as HTMLInputElement).value) });
   });
   
-  page.querySelector('#voice-output-volume')?.addEventListener('input', () => {
-    // vimpStore.updateVoiceSettings({ output_volume: parseFloat((e.target as HTMLInputElement).value) });
+  page.querySelector('#voice-output-volume')?.addEventListener('input', (e) => {
+    vimpStore.updateVoiceSettings({ output_volume: parseFloat((e.target as HTMLInputElement).value) });
   });
-  
+
+  page.querySelector('#voice-test-btn')?.addEventListener('click', () => {
+    if (!vimpStore.state.connected) {
+      notifications.add({
+        title: 'Not Connected',
+        message: 'Join a server before testing voice chat.',
+        level: 'warning',
+      });
+      return;
+    }
+    notifications.add({
+      title: 'Voice Test',
+      message: 'Speak into your microphone; VI:MP shows your voice activity in-game.',
+      level: 'info',
+    });
+  });
+
+  // Scripting actions
+  page.querySelector('#open-natives')?.addEventListener('click', async () => {
+    try {
+      await window.__TAURI__.invoke('open_external_url', { url: 'https://vimp.app/natives' });
+    } catch (e: any) {
+      notifications.add({ title: 'Error', message: String(e?.message || e), level: 'error' });
+    }
+  });
+
+  page.querySelector('#open-script-editor')?.addEventListener('click', async () => {
+    try {
+      await window.__TAURI__.invoke('open_scripts_folder');
+    } catch (e: any) {
+      notifications.add({ title: 'Error', message: String(e?.message || e), level: 'error' });
+    }
+  });
+
+  page.querySelector('#create-new-script')?.addEventListener('click', async () => {
+    try {
+      const path = await window.__TAURI__.invoke('create_new_lua_script');
+      notifications.add({
+        title: 'Script Created',
+        message: path ? `Created ${path}` : 'New Lua script created.',
+        level: 'success',
+      });
+    } catch (e: any) {
+      notifications.add({
+        title: 'Create Script Failed',
+        message: String(e?.message || e),
+        level: 'error',
+      });
+    }
+  });
+
+  // Host server actions
+  function serverFormValues() {
+    const name = ((page.querySelector('#server-name') as HTMLInputElement)?.value || 'My VI:MP Server').trim();
+    const port = parseInt((page.querySelector('#server-port') as HTMLInputElement)?.value || '7788', 10);
+    const maxPlayers = parseInt((page.querySelector('#server-max-players') as HTMLInputElement)?.value || '32', 10);
+    const gamemode = (page.querySelector('#server-gamemode') as HTMLSelectElement)?.value || 'freeroam';
+    const password = (page.querySelector('#server-password') as HTMLInputElement)?.value || null;
+    return { name, port, maxPlayers, gamemode, password };
+  }
+
+  page.querySelector('#create-server-btn')?.addEventListener('click', async () => {
+    const values = serverFormValues();
+    try {
+      const path = await window.__TAURI__.invoke('create_vimp_server_config', values);
+      notifications.add({
+        title: 'Server Config Created',
+        message: path ? `Saved to ${path}` : 'server.cfg created.',
+        level: 'success',
+      });
+    } catch (e: any) {
+      notifications.add({
+        title: 'Config Creation Failed',
+        message: String(e?.message || e),
+        level: 'error',
+      });
+    }
+  });
+
+  page.querySelector('#host-local-btn')?.addEventListener('click', async () => {
+    const values = serverFormValues();
+    try {
+      const message = await window.__TAURI__.invoke('start_vimp_server', values);
+      notifications.add({
+        title: 'Server Started',
+        message: String(message || `Server listening on port ${values.port}.`),
+        level: 'success',
+      });
+    } catch (e: any) {
+      notifications.add({
+        title: 'Host Failed',
+        message: String(e?.message || e),
+        level: 'error',
+      });
+    }
+  });
+
+  page.querySelector('#host-ptero-btn')?.addEventListener('click', async () => {
+    try {
+      await window.__TAURI__.invoke('open_external_url', { url: 'https://github.com/VI-MP/pterodactyl' });
+    } catch (e: any) {
+      notifications.add({ title: 'Error', message: String(e?.message || e), level: 'error' });
+    }
+  });
+
   // Resource search
-  page.querySelector('#resource-search')?.addEventListener('input', debounce(async (e) => {
-    const query = (e.target as HTMLInputElement).value;
-    if (query.length < 2) return;
-    
+  let resourceSearchTimer: ReturnType<typeof setTimeout> | undefined;
+  async function searchResources(query: string) {
     const listContainer = page.querySelector('#resource-list');
     if (!listContainer) return;
     
@@ -382,17 +601,46 @@ export function VimpPage() {
     try {
       const resources = await window.__TAURI__.invoke('search_vimp_resources', { query });
       renderResources(resources);
-    } catch (e) {
+    } catch (e: any) {
       console.error('Resource search failed:', e);
-      listContainer.innerHTML = '<div class="flex items-center justify-center py-12"><div class="text-center"><p class="text-error">Search failed</p></div></div>';
+      listContainer.innerHTML = '';
+      listContainer.appendChild(createElement('div', { class: 'flex items-center justify-center py-12' }, [
+        createElement('div', { class: 'text-center' }, [
+          createElement('p', { class: 'text-error' }, 'Search failed'),
+          createElement('p', { class: 'text-muted text-sm mt-2' }, String(e?.message || e)),
+        ]),
+      ]));
     }
-  }, 300));
+  }
+
+  page.querySelector('#resource-search')?.addEventListener('input', (e) => {
+    const query = (e.target as HTMLInputElement).value;
+    if (resourceSearchTimer) clearTimeout(resourceSearchTimer);
+    if (query.length < 2) return;
+    resourceSearchTimer = setTimeout(() => searchResources(query), 300);
+  });
+
+  // Load resources when the Resources tab is opened.
+  tabs.forEach(tab => {
+    if ((tab as HTMLElement).dataset?.tab === 'resources') {
+      tab.addEventListener('click', () => {
+        const input = page.querySelector('#resource-search') as HTMLInputElement | null;
+        const query = input?.value?.trim() || '';
+        if (query.length >= 2) searchResources(query);
+        else {
+          const listContainer = page.querySelector('#resource-list');
+          if (listContainer && listContainer.textContent?.includes('Search for resources')) return;
+          searchResources('');
+        }
+      });
+    }
+  });
   
   function renderResources(resources: any[]) {
     const listContainer = page.querySelector('#resource-list');
     if (!listContainer) return;
     
-    if (resources.length === 0) {
+    if (!resources || resources.length === 0) {
       listContainer.innerHTML = '<div class="flex items-center justify-center py-12"><div class="text-center"><p class="text-muted">No resources found</p></div></div>';
       return;
     }
@@ -416,11 +664,25 @@ export function VimpPage() {
         ]),
       ]);
       
-      card.querySelector('.install-btn')?.addEventListener('click', async () => {
+      card.querySelector('.install-btn')?.addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget as HTMLButtonElement;
+        btn.disabled = true;
         try {
           await window.__TAURI__.invoke('install_vimp_resource', { resourceName: resource.name });
-        } catch (e) {
+          notifications.add({
+            title: 'Resource Installed',
+            message: `${resource.name} was installed.`,
+            level: 'success',
+          });
+          btn.textContent = 'Installed';
+        } catch (e: any) {
           console.error('Install failed:', e);
+          notifications.add({
+            title: 'Resource Install Failed',
+            message: String(e?.message || e),
+            level: 'error',
+          });
+          btn.disabled = false;
         }
       });
       
@@ -429,28 +691,43 @@ export function VimpPage() {
   }
   
   // Update UI when vimp store changes
-  // vimpStore.subscribe(() => {
-  //   (page.querySelector('#vimp-connection-status') as HTMLElement).className = 
-  //     `status-indicator ${vimpStore.state.connected ? 'online' : 'offline'}`;
-  //   (page.querySelector('#vimp-connection-text') as HTMLElement).textContent = 
-  //     vimpStore.state.connected ? 'Connected' : 'Disconnected';
-  //   (page.querySelector('#vimp-server-text') as HTMLElement).textContent = 
-  //     vimpStore.state.server ? `Server: ${vimpStore.state.server}` : 'Not connected';
-  //   (page.querySelector('#vimp-username') as HTMLElement).textContent = vimpStore.state.username || 'Not set';
-  //   (page.querySelector('#vimp-players') as HTMLElement).textContent = `${vimpStore.state.players}`;
-  //   (page.querySelector('#vimp-ping') as HTMLElement).textContent = `${vimpStore.state.ping}ms`;
-  //   
-  //   (page.querySelector('#vimp-connect-btn') as HTMLButtonElement).disabled = vimpStore.state.connected;
-  //   (page.querySelector('#vimp-disconnect-btn') as HTMLButtonElement).disabled = !vimpStore.state.connected;
-  // });
+  function updateVimpUI() {
+    const connectionStatus = page.querySelector('#vimp-connection-status') as HTMLElement | null;
+    if (connectionStatus) {
+      connectionStatus.className = `status-indicator ${vimpStore.state.connected ? 'online' : 'offline'}`;
+    }
+    const connectionText = page.querySelector('#vimp-connection-text');
+    if (connectionText) connectionText.textContent = vimpStore.state.connected ? 'Connected' : 'Disconnected';
+    const serverText = page.querySelector('#vimp-server-text');
+    if (serverText) serverText.textContent = vimpStore.state.server ? `Server: ${vimpStore.state.server}` : 'Not connected';
+    const username = page.querySelector('#vimp-username');
+    if (username) username.textContent = vimpStore.state.username || 'Not set';
+    const character = page.querySelector('#vimp-character');
+    if (character) character.textContent = vimpStore.state.character || 'Not set';
+    const activeServer = page.querySelector('#vimp-active-server');
+    if (activeServer) {
+      const servers = vimpStore.state.addedServers || [];
+      const selected = servers.find((s: any) => s.id === vimpStore.state.activeServerId) || servers[0];
+      activeServer.textContent = selected ? `${selected.name} (${selected.host}:${selected.port})` : 'None';
+    }
+    const players = page.querySelector('#vimp-players');
+    if (players) players.textContent = `${vimpStore.state.players}`;
+    const ping = page.querySelector('#vimp-ping');
+    if (ping) ping.textContent = `${vimpStore.state.ping}ms`;
+    const connectBtn = page.querySelector('#vimp-connect-btn') as HTMLButtonElement | null;
+    if (connectBtn) connectBtn.disabled = vimpStore.state.connected;
+    const disconnectBtn = page.querySelector('#vimp-disconnect-btn') as HTMLButtonElement | null;
+    if (disconnectBtn) disconnectBtn.disabled = !vimpStore.state.connected;
+
+    const sidebarName = document.querySelector('#sidebar-username');
+    if (sidebarName && vimpStore.state.username) sidebarName.textContent = vimpStore.state.username;
+    const sidebarStatus = document.querySelector('#sidebar-status');
+    if (sidebarStatus) sidebarStatus.textContent = vimpStore.state.connected ? 'Online' : 'Offline';
+  }
+
+  vimpStore.subscribe(updateVimpUI);
+  updateVimpUI();
+  applyVoiceSettingsToUI();
   
   return page;
-}
-
-function debounce<T extends (...args: any[]) => any>(fn: T, delay: number): T {
-  let timeoutId: ReturnType<typeof setTimeout>;
-  return ((...args: any[]) => {
-    clearTimeout(timeoutId);
-    timeoutId = setTimeout(() => fn(...args), delay);
-  }) as T;
 }

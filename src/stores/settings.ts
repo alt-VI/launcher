@@ -10,7 +10,9 @@ interface LauncherSettings {
   start_minimized: boolean;
   close_to_tray: boolean;
   check_updates_on_start: boolean;
+  release_channel: string;
   vimp_username: string | null;
+  character_name: string | null;
   vimp_voice_enabled: boolean;
   vimp_voice_ptt: boolean;
   vimp_voice_ptt_key: string | null;
@@ -24,12 +26,10 @@ interface SettingsState {
   loaded: boolean;
   load(): Promise<void>;
   save(): Promise<void>;
-  updateSetting(key: string, value: any): void;
-  updateGraphicsSetting(key: string, value: any): void;
+  updateSetting(key: string, value: any): Promise<void>;
+  updateGraphicsSetting(key: string, value: any): Promise<void>;
   toggleTheme(): void;
   reset(): void;
-  get theme(): string;
-  get check_updates_on_start(): boolean;
 }
 
 const defaultSettings: LauncherSettings = {
@@ -41,7 +41,9 @@ const defaultSettings: LauncherSettings = {
   start_minimized: false,
   close_to_tray: true,
   check_updates_on_start: true,
+  release_channel: 'stable',
   vimp_username: null,
+  character_name: null,
   vimp_voice_enabled: true,
   vimp_voice_ptt: true,
   vimp_voice_ptt_key: 'V',
@@ -75,8 +77,6 @@ const defaultSettings: LauncherSettings = {
 const initialState: SettingsState = {
   settings: defaultSettings,
   loaded: false,
-  get theme() { return this.settings.theme; },
-  get check_updates_on_start() { return this.settings.check_updates_on_start; },
   async load() {
     try {
       const saved = await window.__TAURI__.invoke('get_settings');
@@ -97,28 +97,26 @@ const initialState: SettingsState = {
   },
   updateSetting(key: string, value: any) {
     (this.settings as any)[key] = value;
-    this.save();
+    return this.save();
   },
   updateGraphicsSetting(key: string, value: any) {
     this.settings.graphics[key] = value;
-    this.save();
+    return this.save();
   },
   toggleTheme() {
     const themes = ['dark', 'light', 'system'];
     const currentIndex = themes.indexOf(this.settings.theme);
     this.settings.theme = themes[(currentIndex + 1) % themes.length];
-    this.save();
     document.documentElement.setAttribute('data-theme', this.settings.theme);
+    return this.save();
   },
   reset() {
-    this.settings = { ...defaultSettings };
-    this.save();
+    this.settings = { ...defaultSettings, graphics: { ...defaultSettings.graphics } };
+    return this.save();
   },
 };
 
 export const useSettingsStore = createStore<SettingsState>('settings', initialState, {
-  get theme() { return this.settings.theme; },
-  get check_updates_on_start() { return this.settings.check_updates_on_start; },
   async load() {
     try {
       const saved = await window.__TAURI__.invoke('get_settings');
@@ -139,21 +137,21 @@ export const useSettingsStore = createStore<SettingsState>('settings', initialSt
   },
   updateSetting(key: string, value: any) {
     (this.settings as any)[key] = value;
-    this.save();
+    return this.save();
   },
   updateGraphicsSetting(key: string, value: any) {
     this.settings.graphics[key] = value;
-    this.save();
+    return this.save();
   },
   toggleTheme() {
     const themes = ['dark', 'light', 'system'];
     const currentIndex = themes.indexOf(this.settings.theme);
     this.settings.theme = themes[(currentIndex + 1) % themes.length];
-    this.save();
     document.documentElement.setAttribute('data-theme', this.settings.theme);
+    return this.save();
   },
   reset() {
-    this.settings = { ...defaultSettings };
-    this.save();
+    this.settings = { ...defaultSettings, graphics: { ...defaultSettings.graphics } };
+    return this.save();
   },
 });

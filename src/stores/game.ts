@@ -1,7 +1,7 @@
 // Game Store
 import { createStore } from './store';
 
-interface GameStatus {
+export interface GameStatus {
   installed: boolean;
   running: boolean;
   pid: number | null;
@@ -10,6 +10,10 @@ interface GameStatus {
   vodka_path: string | null;
   vodka_version: string | null;
   vodka_installed: boolean;
+  vimp_installed: boolean;
+  vimp_path: string | null;
+  sixm_installed: boolean;
+  sixm_path: string | null;
 }
 
 interface GameState {
@@ -30,6 +34,10 @@ const initialState: GameState = {
     vodka_path: null,
     vodka_version: null,
     vodka_installed: false,
+    vimp_installed: false,
+    vimp_path: null,
+    sixm_installed: false,
+    sixm_path: null,
   },
   updateStatus(this: GameState, status: Partial<GameStatus>) {
     this.status = { ...this.status, ...status };

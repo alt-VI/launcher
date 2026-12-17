@@ -20,8 +20,8 @@ pub struct UpdateInfo {
 const UPDATE_CHECK_TIMEOUT: Duration = Duration::from_millis(1500);
 /// Single attempt timeout
 const ATTEMPT_TIMEOUT: Duration = Duration::from_millis(800);
-/// Max retries (1 retry = 2 attempts max)
-const MAX_RETRIES: u32 = 1;
+/// Single attempt - no noisy retry when the update server is unreachable.
+const MAX_RETRIES: u32 = 0;
 
 async fn check_with_timeout(app: &AppHandle) -> Result<Option<tauri_plugin_updater::Update>> {
     let updater = app.updater()?;
@@ -100,8 +100,8 @@ pub fn setup_updater(app: &AppHandle) -> Result<()> {
         
         tokio::select! {
             result = check_future => {
-                if let Ok(Some(_)) = result {
-                    handle.emit("update-available", ()).ok();
+                if let Ok(Some(info)) = result {
+                    handle.emit("update-available", info).ok();
                 }
             }
             _ = timeout_future => {

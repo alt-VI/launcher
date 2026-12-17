@@ -1,6 +1,6 @@
 //! Settings commands
 
-use std::sync::Mutex;
+use std::path::PathBuf;
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -9,6 +9,45 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::LauncherSettings;
 use crate::LauncherState;
+
+pub fn config_dir() -> PathBuf {
+    dirs::config_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("alt-vi-launcher")
+}
+
+pub fn settings_file_path() -> PathBuf {
+    config_dir().join("settings.json")
+}
+
+/// Persist launcher settings to disk.
+pub fn persist_settings(settings: &LauncherSettings) -> Result<(), String> {
+    let dir = config_dir();
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| format!("Failed to create config directory: {}", e))?;
+
+    let json = serde_json::to_string_pretty(settings)
+        .map_err(|e| format!("Failed to serialize settings: {}", e))?;
+
+    std::fs::write(settings_file_path(), json)
+        .map_err(|e| format!("Failed to write settings file: {}", e))?;
+    Ok(())
+}
+
+/// Load settings from disk, falling back to defaults when missing/corrupt.
+pub fn load_settings_from_disk() -> LauncherSettings {
+    let path = settings_file_path();
+    match std::fs::read_to_string(&path) {
+        Ok(content) => match serde_json::from_str::<LauncherSettings>(&content) {
+            Ok(settings) => settings,
+            Err(e) => {
+                tracing::warn!("Failed to parse settings file {}: {}", path.display(), e);
+                LauncherSettings::default()
+            }
+        },
+        Err(_) => LauncherSettings::default(),
+    }
+}
 
 #[tauri::command]
 pub async fn get_settings(state: State<'_, LauncherState>) -> Result<LauncherSettings, String> {
@@ -19,43 +58,27 @@ pub async fn get_settings(state: State<'_, LauncherState>) -> Result<LauncherSet
 #[tauri::command]
 pub async fn save_settings(
     state: State<'_, LauncherState>,
-    settings: LauncherSettings,
+    mut settings: LauncherSettings,
 ) -> Result<(), String> {
+    // Graphics settings are written through `set_graphics_settings` (which also
+    // syncs VODKA's settings.ini). Keep the backend copy authoritative so saving
+    // unrelated launcher settings never clobbers them with stale frontend data.
+    {
+        let state_settings = state.settings.lock().unwrap();
+        settings.graphics = state_settings.graphics.clone();
+    }
+    persist_settings(&settings)?;
     let mut state_settings = state.settings.lock().unwrap();
-    *state_settings = settings.clone();
-    
-    let config_dir = dirs::config_dir()
-        .ok_or("Could not find config directory")?
-        .join("alt-vi-launcher");
-    
-    std::fs::create_dir_all(&config_dir)
-        .map_err(|e| format!("Failed to create config directory: {}", e))?;
-    
-    let settings_file = config_dir.join("settings.json");
-    let json = serde_json::to_string_pretty(&settings)
-        .map_err(|e| format!("Failed to serialize settings: {}", e))?;
-    
-    std::fs::write(&settings_file, json)
-        .map_err(|e| format!("Failed to write settings file: {}", e))?;
-    
+    *state_settings = settings;
     Ok(())
 }
 
 #[tauri::command]
 pub async fn reset_settings(state: State<'_, LauncherState>) -> Result<(), String> {
+    let defaults = LauncherSettings::default();
+    persist_settings(&defaults)?;
     let mut settings = state.settings.lock().unwrap();
-    *settings = LauncherSettings::default();
-    
-    let config_dir = dirs::config_dir()
-        .ok_or("Could not find config directory")?
-        .join("alt-vi-launcher");
-    
-    let settings_file = config_dir.join("settings.json");
-    if settings_file.exists() {
-        std::fs::remove_file(&settings_file)
-            .map_err(|e| format!("Failed to remove settings file: {}", e))?;
-    }
-    
+    *settings = defaults;
     Ok(())
 }
 
@@ -68,7 +91,7 @@ pub async fn select_game_directory(app: AppHandle) -> Result<Option<String>, Str
         .pick_folder(move |result| {
             let _ = tx.send(result.map(|p| p.to_string()));
         });
-    
+
     Ok(rx.await.unwrap_or(None))
 }
 
@@ -81,6 +104,10 @@ pub async fn select_vodka_directory(app: AppHandle) -> Result<Option<String>, St
         .pick_folder(move |result| {
             let _ = tx.send(result.map(|p| p.to_string()));
         });
-    
+
     Ok(rx.await.unwrap_or(None))
 }
+
+// Re-exported types for other command modules
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct SettingsPatch(pub serde_json::Value);

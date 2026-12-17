@@ -5,16 +5,12 @@
 //! - VI:MP: Multiplayer mod with Lua scripting, voice chat, server browser
 //! - SixM: Online freeroam with character system (nametags)
 
-use std::path::PathBuf;
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use anyhow::Result;
-use tauri::{
-    Manager, Emitter,
-};
-use tauri_plugin_dialog::DialogExt;
-use tauri_plugin_fs::FsExt;
-use tauri_plugin_opener::OpenerExt;
-use tauri_plugin_shell::ShellExt;
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use tauri::Manager;
 
 // Import command modules
 mod commands;
@@ -26,47 +22,97 @@ mod updater;
 
 // Import specific command functions to avoid ambiguity
 use commands::game::{
-    get_game_status, detect_game_installation, launch_game, prepare_game_profile,
-    get_graphics_settings, set_graphics_settings, get_runtimes_status, install_runtime,
+    get_game_status, detect_game_installation, detect_vodka_installation, launch_game,
+    prepare_game_profile, get_graphics_settings, set_graphics_settings, get_runtimes_status,
+    install_runtime, verify_vodka_installation, verify_installation, apply_graphics_preset,
+    reset_graphics_settings,
 };
 use commands::vimp::{
-    get_vimp_servers, connect_vimp_server, disconnect_vimp, get_vimp_server_info, install_vimp_resource,
+    get_added_servers, add_server, update_server, remove_server, set_active_server,
+    launch_multiplayer, connect_vimp_server, disconnect_vimp,
+    install_vimp_resource, search_vimp_resources, open_vimp_folder, open_resources_folder,
+    create_vimp_server_config, start_vimp_server, ServerStore,
 };
 use commands::settings::{
     get_settings, save_settings, reset_settings, select_game_directory, select_vodka_directory,
 };
-use commands::updater::{
-    check_updates, install_update, get_current_version,
-};
+use commands::updater::{check_updates, install_update, get_current_version};
 use commands::utils::{
-    open_external_url, show_in_folder, read_file, write_file,
-    select_folder, select_file, get_app_data_dir, get_app_config_dir, get_app_cache_dir,
+    open_external_url, show_in_folder, read_file, write_file, select_folder, select_file,
+    get_app_data_dir, get_app_config_dir, get_app_cache_dir, open_config_folder,
+    open_logs_folder, reset_all_data,
+};
+use commands::profiles::{get_profiles, create_profile, load_profile, delete_profile};
+use commands::mods::{
+    get_installed_mods, open_mods_folder, open_scripts_folder, create_new_lua_script,
+    toggle_mod, remove_mod, edit_mod,
+};
+use commands::saves::{
+    import_saves, create_save_backup, list_backups, restore_backup,
 };
 
 #[derive(Default)]
-struct LauncherState {
-    game_path: std::sync::Mutex<Option<PathBuf>>,
-    vimp_config: std::sync::Mutex<Option<VimpConfig>>,
-    settings: std::sync::Mutex<LauncherSettings>,
+pub struct LauncherState {
+    pub game_path: Mutex<Option<PathBuf>>,
+    pub vimp_config: Mutex<Option<VimpConfig>>,
+    pub settings: Mutex<LauncherSettings>,
+    pub active_profile: Mutex<Option<String>>,
+    pub servers: Mutex<ServerStore>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Default, Clone)]
-struct VimpConfig {
-    server_url: Option<String>,
-    username: Option<String>,
-    voice_enabled: bool,
+pub struct VimpConfig {
+    pub server_url: Option<String>,
+    pub username: Option<String>,
+    pub voice_enabled: bool,
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Default, Clone)]
-struct LauncherSettings {
-    game_install_path: Option<String>,
-    vodka_path: Option<String>,
-    theme: String,
-    language: String,
-    auto_update: bool,
-    start_minimized: bool,
-    close_to_tray: bool,
-    check_updates_on_start: bool,
+/// Launcher settings persisted to `%APPDATA%\alt-vi-launcher\settings.json`.
+/// Must stay in sync with the TypeScript `LauncherSettings` interface.
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+#[serde(default)]
+pub struct LauncherSettings {
+    pub game_install_path: Option<String>,
+    pub vodka_path: Option<String>,
+    pub theme: String,
+    pub language: String,
+    pub auto_update: bool,
+    pub start_minimized: bool,
+    pub close_to_tray: bool,
+    pub check_updates_on_start: bool,
+    pub vimp_username: Option<String>,
+    pub character_name: Option<String>,
+    pub vimp_voice_enabled: bool,
+    pub vimp_voice_ptt: bool,
+    pub vimp_voice_ptt_key: Option<String>,
+    pub vimp_voice_input_device: Option<String>,
+    pub vimp_voice_output_device: Option<String>,
+    pub release_channel: String,
+    pub graphics: commands::game::GraphicsSettings,
+}
+
+impl Default for LauncherSettings {
+    fn default() -> Self {
+        Self {
+            game_install_path: None,
+            vodka_path: None,
+            theme: "dark".to_string(),
+            language: "en".to_string(),
+            auto_update: true,
+            start_minimized: false,
+            close_to_tray: true,
+            check_updates_on_start: true,
+            vimp_username: None,
+            character_name: None,
+            vimp_voice_enabled: true,
+            vimp_voice_ptt: true,
+            vimp_voice_ptt_key: Some("V".to_string()),
+            vimp_voice_input_device: None,
+            vimp_voice_output_device: None,
+            release_channel: "stable".to_string(),
+            graphics: commands::game::GraphicsSettings::default(),
+        }
+    }
 }
 
 fn main() {
@@ -74,29 +120,54 @@ fn main() {
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .init();
 
+    // Load persisted settings before the app starts so the UI sees them immediately.
+    let initial_settings = commands::settings::load_settings_from_disk();
+    let check_updates_on_start = initial_settings.check_updates_on_start;
+    let initial_servers = commands::vimp::load_server_store();
+
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .manage(LauncherState::default())
+        .manage(LauncherState {
+            game_path: Mutex::new(None),
+            vimp_config: Mutex::new(None),
+            settings: Mutex::new(initial_settings),
+            active_profile: Mutex::new(None),
+            servers: Mutex::new(initial_servers),
+        })
         .invoke_handler(tauri::generate_handler![
             // Game commands
             get_game_status,
             detect_game_installation,
+            detect_vodka_installation,
             launch_game,
             prepare_game_profile,
             get_graphics_settings,
             set_graphics_settings,
             get_runtimes_status,
             install_runtime,
-            // VI:MP commands
-            get_vimp_servers,
+            verify_vodka_installation,
+            verify_installation,
+            apply_graphics_preset,
+            reset_graphics_settings,
+            // VI:MP / multiplayer commands
+            get_added_servers,
+            add_server,
+            update_server,
+            remove_server,
+            set_active_server,
+            launch_multiplayer,
             connect_vimp_server,
             disconnect_vimp,
-            get_vimp_server_info,
             install_vimp_resource,
+            search_vimp_resources,
+            open_vimp_folder,
+            open_resources_folder,
+            create_vimp_server_config,
+            start_vimp_server,
             // Settings commands
             get_settings,
             save_settings,
@@ -117,21 +188,52 @@ fn main() {
             get_app_data_dir,
             get_app_config_dir,
             get_app_cache_dir,
+            open_config_folder,
+            open_logs_folder,
+            reset_all_data,
+            // Profile commands
+            get_profiles,
+            create_profile,
+            load_profile,
+            delete_profile,
+            // Save commands
+            import_saves,
+            create_save_backup,
+            list_backups,
+            restore_backup,
+            // Mod commands
+            get_installed_mods,
+            open_mods_folder,
+            open_scripts_folder,
+            create_new_lua_script,
+            toggle_mod,
+            remove_mod,
+            edit_mod,
         ])
-        .setup(|app| {
-            // Create the main window (since create: false in tauri.conf.json)
+        .setup(move |app| {
+            // The main window is created by Tauri (see tauri.conf.json).
+            // Show and focus it explicitly so a stale/minimized state never hides the GUI.
             if let Some(window) = app.get_webview_window("main") {
-                window.show().ok();
-                window.set_focus().ok();
+                if let Ok(state) = app.state::<LauncherState>().settings.lock() {
+                    if state.start_minimized {
+                        let _ = window.minimize();
+                    }
+                }
+                let _ = window.show();
+                let _ = window.set_focus();
+            } else {
+                tracing::error!("Main window was not created by Tauri configuration");
             }
-            
-            // Use the fast-fail updater from the updater module
-            if let Err(e) = updater::setup_updater(&app.handle()) {
-                tracing::warn!("Failed to setup updater: {}", e);
+
+            // Optional background update check. It is completely non-blocking and
+            // failure to reach the update server never prevents the GUI from opening.
+            if check_updates_on_start {
+                if let Err(e) = updater::setup_updater(&app.handle()) {
+                    tracing::warn!("Failed to setup updater: {}", e);
+                }
             }
             Ok(())
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
-

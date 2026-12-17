@@ -1,7 +1,10 @@
 // Saves Page
 import { createElement, createSVG } from '../utils/dom';
+import { useNotificationStore } from '../stores/notifications';
 
 export function SavesPage() {
+    const notifications = useNotificationStore;
+
     const page = createElement('div', { id: 'page-saves', class: 'page' }, [
         createElement('div', { class: 'page-header' }, [
             createElement('div', {}, [
@@ -112,8 +115,9 @@ export function SavesPage() {
         ]),
     ]);
     
-    // Load profiles on mount
+    // Load profiles and backups on mount
     loadProfiles();
+    loadBackups();
     
     // Event listeners
     page.querySelector('#create-profile')?.addEventListener('click', () => {
@@ -121,64 +125,125 @@ export function SavesPage() {
     });
     
     page.querySelector('#import-saves')?.addEventListener('click', () => {
-        // Could open import wizard
+        importFromCustomFolder();
     });
     
     page.querySelector('#import-larpcity')?.addEventListener('click', async () => {
         try {
-            await window.__TAURI__.invoke('import_saves', { source: 'larpcity' });
+            const count = await window.__TAURI__.invoke('import_saves', { source: 'larpcity' });
+            notifications.add({
+                title: 'Saves Imported',
+                message: `Imported ${count ?? 0} save file(s) from LarpCity.`,
+                level: 'success',
+            });
             loadProfiles();
-        } catch (e) {
+        } catch (e: any) {
             console.error('Import failed:', e);
+            notifications.add({
+                title: 'Import Failed',
+                message: String(e?.message || e),
+                level: 'error',
+            });
         }
     });
     
     page.querySelector('#import-vodka')?.addEventListener('click', async () => {
         try {
-            await window.__TAURI__.invoke('import_saves', { source: 'vodka' });
+            const count = await window.__TAURI__.invoke('import_saves', { source: 'vodka' });
+            notifications.add({
+                title: 'Saves Imported',
+                message: `Imported ${count ?? 0} save file(s) from VODKA.`,
+                level: 'success',
+            });
             loadProfiles();
-        } catch (e) {
+        } catch (e: any) {
             console.error('Import failed:', e);
+            notifications.add({
+                title: 'Import Failed',
+                message: String(e?.message || e),
+                level: 'error',
+            });
         }
     });
     
-    page.querySelector('#import-custom')?.addEventListener('click', async () => {
-        const path = await window.__TAURI__.invoke('select_folder', { title: 'Select Save Folder' });
-        if (path) {
-            try {
-                await window.__TAURI__.invoke('import_saves', { source: 'custom', path });
-                loadProfiles();
-            } catch (e) {
-                console.error('Import failed:', e);
-            }
-        }
+    page.querySelector('#import-custom')?.addEventListener('click', () => {
+        importFromCustomFolder();
     });
     
     page.querySelector('#create-backup')?.addEventListener('click', async () => {
         try {
-            await window.__TAURI__.invoke('create_save_backup');
-            loadBackups();
-        } catch (e) {
+            const name = await window.__TAURI__.invoke('create_save_backup');
+            notifications.add({
+                title: 'Backup Created',
+                message: name ? `Saved backup: ${name}` : 'Save backup created.',
+                level: 'success',
+            });
+            await loadBackups();
+        } catch (e: any) {
             console.error('Backup failed:', e);
+            notifications.add({
+                title: 'Backup Failed',
+                message: String(e?.message || e),
+                level: 'error',
+            });
         }
     });
     
     page.querySelector('#restore-backup')?.addEventListener('click', async () => {
-        // Show backup selection modal
+        try {
+            const backups = await window.__TAURI__.invoke('list_backups');
+            if (!backups || backups.length === 0) {
+                notifications.add({
+                    title: 'No Backups',
+                    message: 'Create a backup before restoring.',
+                    level: 'warning',
+                });
+                return;
+            }
+            const latest = backups[0];
+            if (confirm(`Restore the most recent backup "${latest.name}"? Current data may be overwritten.`)) {
+                await restoreBackup(latest.name);
+            }
+        } catch (e: any) {
+            console.error('Load backups failed:', e);
+            notifications.add({
+                title: 'Restore Failed',
+                message: String(e?.message || e),
+                level: 'error',
+            });
+        }
     });
     
     page.querySelector('#confirm-create-profile')?.addEventListener('click', async () => {
         const name = (page.querySelector('#profile-name') as HTMLInputElement)?.value;
         const base = (page.querySelector('#profile-base') as HTMLSelectElement)?.value;
         
-        if (!name) return;
+        if (!name || !name.trim()) {
+            notifications.add({
+                title: 'Profile Name Required',
+                message: 'Enter a name for the new profile.',
+                level: 'warning',
+            });
+            return;
+        }
         
         try {
             await window.__TAURI__.invoke('create_profile', { name, base });
             closeModal('create-profile-modal');
+            (page.querySelector('#profile-name') as HTMLInputElement).value = '';
+            notifications.add({
+                title: 'Profile Created',
+                message: `Profile "${name.trim()}" was created.`,
+                level: 'success',
+            });
             loadProfiles();
-        } catch (e) {
+        } catch (e: any) {
             console.error('Create profile failed:', e);
+            notifications.add({
+                title: 'Create Profile Failed',
+                message: String(e?.message || e),
+                level: 'error',
+            });
         }
     });
     
@@ -194,6 +259,57 @@ export function SavesPage() {
             (e.currentTarget as HTMLElement).classList.add('hidden');
         }
     });
+
+    page.querySelector('#backups-list')?.addEventListener('click', async (e) => {
+        const btn = (e.target as HTMLElement).closest('[data-backup]');
+        if (!btn) return;
+        const backupName = btn.getAttribute('data-backup');
+        if (!backupName) return;
+        if (confirm(`Restore backup "${backupName}"? Current data may be overwritten.`)) {
+            await restoreBackup(backupName);
+        }
+    });
+
+    async function importFromCustomFolder() {
+        try {
+            const path = await window.__TAURI__.invoke('select_folder', { title: 'Select Save Folder' });
+            if (!path) return;
+            const count = await window.__TAURI__.invoke('import_saves', { source: 'custom', path });
+            notifications.add({
+                title: 'Saves Imported',
+                message: `Imported ${count ?? 0} save file(s) from ${path}.`,
+                level: 'success',
+            });
+            loadProfiles();
+        } catch (e: any) {
+            console.error('Import failed:', e);
+            notifications.add({
+                title: 'Import Failed',
+                message: String(e?.message || e),
+                level: 'error',
+            });
+        }
+    }
+
+    async function restoreBackup(name: string) {
+        try {
+            await window.__TAURI__.invoke('restore_backup', { name });
+            notifications.add({
+                title: 'Backup Restored',
+                message: `Restored ${name}.`,
+                level: 'success',
+            });
+            loadProfiles();
+            loadBackups();
+        } catch (e: any) {
+            console.error('Restore failed:', e);
+            notifications.add({
+                title: 'Restore Failed',
+                message: String(e?.message || e),
+                level: 'error',
+            });
+        }
+    }
     
     async function loadProfiles() {
         const listContainer = page.querySelector('#profiles-list');
@@ -202,9 +318,12 @@ export function SavesPage() {
         try {
             const profiles = await window.__TAURI__.invoke('get_profiles');
             renderProfiles(profiles);
-        } catch (e) {
+        } catch (e: any) {
             console.error('Failed to load profiles:', e);
-            listContainer.innerHTML = '<div class="flex items-center justify-center py-8"><p class="text-error">Failed to load profiles</p></div>';
+            listContainer.innerHTML = '';
+            listContainer.appendChild(createElement('div', { class: 'flex items-center justify-center py-8' }, [
+                createElement('p', { class: 'text-error' }, `Failed to load profiles: ${e?.message || e}`),
+            ]));
         }
     }
     
@@ -248,8 +367,19 @@ export function SavesPage() {
                 const profileName = (e.currentTarget as HTMLElement).dataset.profile;
                 try {
                     await window.__TAURI__.invoke('load_profile', { name: profileName });
-                } catch (e) {
+                    notifications.add({
+                        title: 'Profile Loaded',
+                        message: `Profile "${profileName}" is now active.`,
+                        level: 'success',
+                    });
+                    loadProfiles();
+                } catch (e: any) {
                     console.error('Load profile failed:', e);
+                    notifications.add({
+                        title: 'Load Profile Failed',
+                        message: String(e?.message || e),
+                        level: 'error',
+                    });
                 }
             });
             
@@ -259,9 +389,19 @@ export function SavesPage() {
                 if (confirm(`Delete profile "${profileName}"? This cannot be undone.`)) {
                     try {
                         await window.__TAURI__.invoke('delete_profile', { name: profileName });
+                        notifications.add({
+                            title: 'Profile Deleted',
+                            message: `Profile "${profileName}" was deleted.`,
+                            level: 'success',
+                        });
                         loadProfiles();
-                    } catch (e) {
+                    } catch (e: any) {
                         console.error('Delete profile failed:', e);
+                        notifications.add({
+                            title: 'Delete Profile Failed',
+                            message: String(e?.message || e),
+                            level: 'error',
+                        });
                     }
                 }
             });
@@ -292,8 +432,10 @@ export function SavesPage() {
                 ]);
                 listContainer.appendChild(item);
             });
-        } catch (e) {
+        } catch (e: any) {
             console.error('Failed to load backups:', e);
+            listContainer.innerHTML = '';
+            listContainer.appendChild(createElement('p', { class: 'text-error' }, `Failed to load backups: ${e?.message || e}`));
         }
     }
     

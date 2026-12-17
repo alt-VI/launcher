@@ -14,14 +14,14 @@ use crate::mp::types::*;
 
 /// Masterlist URL - uses VI:MP's public masterlist (https://masterlist.vimp.app)
 /// Can be overridden via MASTERLIST_URL environment variable for alt-VI deployment
-fn masterlist_url() -> String {
+pub fn masterlist_url() -> String {
     std::env::var("MASTERLIST_URL")
         .unwrap_or_else(|_| "https://masterlist.vimp.app".to_string())
 }
 
 /// Resources API URL - uses VI:MP's public resources (https://resources.vimp.app)
 /// Can be overridden via RESOURCES_URL environment variable for alt-VI deployment
-fn resources_url() -> String {
+pub fn resources_url() -> String {
     std::env::var("RESOURCES_URL")
         .unwrap_or_else(|_| "https://resources.vimp.app".to_string())
 }
