@@ -2,9 +2,9 @@ name: CI/CD
 
 on:
     push:
-        branches: [main, develop]
+        branches: [main, develop, merge-three-launchers]
     pull_request:
-        branches: [main, develop]
+        branches: [main, develop, merge-three-launchers]
     release:
         types: [published]
 

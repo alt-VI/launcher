@@ -31,9 +31,6 @@
     "icon": ["icons/icon.ico"],
     "windows": {
       "allowDowngrades": true,
-      "certificateThumbprint": "",
-      "digestAlgorithm": "sha256",
-      "timestampUrl": "",
       "webviewInstallMode": {
         "type": "downloadBootstrapper"
       }
