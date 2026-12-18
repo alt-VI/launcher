@@ -67,10 +67,9 @@ jobs:
               uses: actions/setup-node@v4
               with:
                   node-version: '22'
-                  cache: 'pnpm'
             
             - name: Install pnpm
-              run: corepack enable pnpm
+              run: corepack enable
             
             - name: Install dependencies
               run: pnpm install --frozen-lockfile
@@ -101,10 +100,9 @@ jobs:
               uses: actions/setup-node@v4
               with:
                   node-version: '22'
-                  cache: 'pnpm'
             
             - name: Install pnpm
-              run: corepack enable pnpm
+              run: corepack enable
             
             - name: Install Rust toolchain
               uses: dtolnay/rust-toolchain@stable
@@ -169,6 +167,9 @@ jobs:
         runs-on: windows-latest
         steps:
             - uses: actions/checkout@v4
+            
+            - name: Clone VI:MP repository (vimp/ is gitignored in alt-VI/launcher)
+              run: git clone https://github.com/VI-MP/VI-MP.git vimp
             
             - name: Install Rust toolchain
               uses: dtolnay/rust-toolchain@stable
@@ -306,10 +307,13 @@ jobs:
             - name: Install Rust toolchain
               uses: dtolnay/rust-toolchain@stable
             
+            - name: Install cargo-audit
+              run: cargo install cargo-audit
+            
             - name: Audit Rust dependencies
               run: cargo audit
             
             - name: Audit Node dependencies
               run: |
-                  corepack enable pnpm
+                  corepack enable
                   pnpm audit --prod
