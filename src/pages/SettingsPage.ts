@@ -1157,5 +1157,27 @@ export function SettingsPage() {
     }
   }
   
+  // Upgrade all native checkboxes to theme-styled custom checkboxes.
+  page.querySelectorAll('.form-checkbox').forEach((el) => {
+    const cb = el as HTMLElement;
+    // Avoid double-processing.
+    if (cb.querySelector('.checkbox-custom')) return;
+    const input = cb.querySelector('input[type="checkbox"]');
+    if (!input) return;
+    // Replace nested <label> with <span> (invalid HTML otherwise).
+    cb.querySelectorAll('label').forEach((labelEl) => {
+      const span = document.createElement('span');
+      span.textContent = labelEl.textContent || '';
+      if (labelEl.getAttribute('for')) {
+        span.setAttribute('for', labelEl.getAttribute('for')!);
+      }
+      span.className = labelEl.className;
+      labelEl.replaceWith(span);
+    });
+    const custom = document.createElement('span');
+    custom.className = 'checkbox-custom';
+    input.after(custom);
+  });
+
   return page;
 }

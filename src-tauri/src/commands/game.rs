@@ -244,11 +244,48 @@ pub async fn run_get_runtimes(
     Ok(TaskResult { success, output })
 }
 
+/// Progress payload emitted on the `prepare-shaders-progress` Tauri event while
+/// `vodka.exe prepare-shaders` compiles the gameplay shader cache.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(default)]
+pub struct ShaderProgress {
+    pub percent: f64,
+    pub message: String,
+    pub stage: String,
+    /// Seconds elapsed since preparation started.
+    pub elapsed_secs: u64,
+    /// Estimated seconds remaining (0 when unknown).
+    pub eta_secs: u64,
+    /// Pipelines completed so far (when reported by VODKA).
+    pub completed: u64,
+    /// Total pipelines (when reported by VODKA).
+    pub total: u64,
+}
+
+impl Default for ShaderProgress {
+    fn default() -> Self {
+        Self {
+            percent: 0.0,
+            message: String::new(),
+            stage: String::new(),
+            elapsed_secs: 0,
+            eta_secs: 0,
+            completed: 0,
+            total: 0,
+        }
+    }
+}
+
 /// Step 2 of the 3-click flow: compile/prepare shaders through the bundled
 /// VODKA runtime (`vodka.exe prepare-shaders <game> --pipelines`).
+/// Streams stdout line-by-line, parses pipeline progress, and emits
+/// `prepare-shaders-progress` events with elapsed time and ETA.
 #[tauri::command]
-pub async fn prepare_shaders(state: State<'_, LauncherState>) -> Result<TaskResult, String> {
-    let mut settings = state.settings.lock().unwrap().clone();
+pub async fn prepare_shaders(
+    app: AppHandle,
+    state: State<'_, LauncherState>,
+) -> Result<TaskResult, String> {
+    let settings = state.settings.lock().unwrap().clone();
 
     let game_dir = crate::commands::runtime::find_game_dir(settings.game_install_path.as_deref())
         .ok_or_else(|| {
@@ -256,9 +293,10 @@ pub async fn prepare_shaders(state: State<'_, LauncherState>) -> Result<TaskResu
                 .to_string()
         })?;
     if settings.game_install_path.as_deref() != Some(game_dir.to_string_lossy().as_ref()) {
-        settings.game_install_path = Some(game_dir.to_string_lossy().to_string());
-        persist_settings(&settings)?;
-        *state.settings.lock().unwrap() = settings.clone();
+        let mut s = settings.clone();
+        s.game_install_path = Some(game_dir.to_string_lossy().to_string());
+        persist_settings(&s)?;
+        *state.settings.lock().unwrap() = s;
     }
 
     let vodka_dir = crate::commands::runtime::resolve_vodka_dir(
@@ -277,6 +315,9 @@ pub async fn prepare_shaders(state: State<'_, LauncherState>) -> Result<TaskResu
     let _ = std::fs::create_dir_all(&data_dir);
     let _ = std::fs::create_dir_all(&cache_dir);
 
+    let start = std::time::Instant::now();
+    let mut last_emitted = std::time::Instant::now();
+
     let mut cmd = AsyncCommand::new(&vodka_exe);
     cmd.arg("prepare-shaders")
         .arg(&game_dir)
@@ -285,16 +326,167 @@ pub async fn prepare_shaders(state: State<'_, LauncherState>) -> Result<TaskResu
         .env("LARP_CACHE_DIR", &cache_dir);
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
+    cmd.stdout(Stdio::piped());
+    cmd.stderr(Stdio::piped());
 
-    let output = cmd
-        .output()
-        .await
+    let mut child = cmd
+        .spawn()
         .map_err(|e| format!("Failed to start VODKA shader preparation: {}", e))?;
 
+    let mut stdout = String::new();
+    let mut stderr = String::new();
+    let mut completed: u64 = 0;
+    let mut total: u64 = 0;
+
+    if let Some(out) = child.stdout.take() {
+        let mut reader = BufReader::new(out).lines();
+        while let Ok(Some(line)) = reader.next_line().await {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+
+            // Parse VODKA shader progress lines like:
+            //   "Preparing shader pipeline 12/150 (8%)"
+            //   "Compiled pipeline 12/150"
+            //   "Shader cache: 45/200 pipelines"
+            if let Some(caps) = parse_pipeline_progress(trimmed) {
+                completed = caps.0;
+                total = caps.1;
+            }
+
+            let elapsed = start.elapsed().as_secs();
+            let percent = if total > 0 {
+                (completed as f64 / total as f64) * 100.0
+            } else {
+                0.0
+            };
+            let eta_secs = if total > 0 && completed > 0 {
+                let per_pipeline = start.elapsed().as_secs_f64() / completed as f64;
+                let remaining = total - completed;
+                (per_pipeline * remaining as f64) as u64
+            } else {
+                0
+            };
+
+            // Throttle emissions to at most ~10 Hz.
+            if last_emitted.elapsed().as_millis() >= 100 || percent >= 100.0 {
+                let _ = app.emit(
+                    "prepare-shaders-progress",
+                    ShaderProgress {
+                        percent: percent.clamp(0.0, 100.0),
+                        message: trimmed.to_string(),
+                        stage: "prepare".to_string(),
+                        elapsed_secs: elapsed,
+                        eta_secs,
+                        completed,
+                        total,
+                    },
+                );
+                last_emitted = std::time::Instant::now();
+            }
+
+            if !stdout.is_empty() {
+                stdout.push('\n');
+            }
+            stdout.push_str(trimmed);
+        }
+    }
+
+    if let Some(err) = child.stderr.take() {
+        let mut reader = BufReader::new(err).lines();
+        while let Ok(Some(line)) = reader.next_line().await {
+            if !stderr.is_empty() {
+                stderr.push('\n');
+            }
+            stderr.push_str(line.trim());
+        }
+    }
+
+    let status = child
+        .wait()
+        .await
+        .map_err(|e| format!("Failed to wait for shader preparation: {}", e))?;
+
+    let elapsed = start.elapsed().as_secs();
+    let success = status.success();
+
+    // Final progress event.
+    let _ = app.emit(
+        "prepare-shaders-progress",
+        ShaderProgress {
+            percent: if success { 100.0 } else { 0.0 },
+            message: if success {
+                "Shader preparation complete.".to_string()
+            } else {
+                "Shader preparation finished with errors.".to_string()
+            },
+            stage: if success { "complete".to_string() } else { "error".to_string() },
+            elapsed_secs: elapsed,
+            eta_secs: 0,
+            completed,
+            total,
+        },
+    );
+
+    let combined = if !stderr.is_empty() {
+        format!("{}\n\nSTDERR:\n{}", stdout, stderr)
+    } else {
+        stdout
+    };
+
     Ok(TaskResult {
-        success: output.status.success(),
-        output: combine_output(&output),
+        success,
+        output: combined,
     })
+}
+
+/// Parse pipeline progress from a VODKA shader log line.
+/// Returns (completed, total) when a pattern like "12/150" or "8%" is found.
+fn parse_pipeline_progress(line: &str) -> Option<(u64, u64)> {
+    // Match patterns like "12/150", "12 / 150", "12 of 150"
+    let re_split = |s: &str| -> Option<(u64, u64)> {
+        let parts: Vec<&str> = s.split('/').collect();
+        if parts.len() == 2 {
+            let a = parts[0].trim().parse::<u64>().ok()?;
+            let b = parts[1].trim().parse::<u64>().ok()?;
+            return Some((a, b));
+        }
+        None
+    };
+
+    // Look for "/NNN" patterns in the line.
+    if let Some(idx) = line.find('/') {
+        let start = line[..idx]
+            .rsplit_whitespace()
+            .next()
+            .and_then(|w| w.trim_end_matches(|c: char| !c.is_ascii_digit()))
+            .parse::<u64>()
+            .ok()?;
+        let end = line[idx + 1..]
+            .split_whitespace()
+            .next()
+            .and_then(|w| w.trim_start_matches(|c: char| !c.is_ascii_digit()))
+            .parse::<u64>()
+            .ok()?;
+        if end > 0 {
+            return Some((start, end));
+        }
+    }
+
+    // Look for percentage "NN%" - treat as NN/100.
+    if let Some(pct_idx) = line.find('%') {
+        let before = line[..pct_idx].trim();
+        if let Some(num) = before.split_whitespace().last() {
+            if let Ok(pct) = num.parse::<u64>() {
+                if pct <= 100 {
+                    return Some((pct, 100));
+                }
+            }
+        }
+    }
+
+    None
 }
 
 fn is_game_dir(path: &Path) -> bool {

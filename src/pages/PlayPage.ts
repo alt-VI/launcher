@@ -81,6 +81,34 @@ export function PlayPage() {
 
   // ---------------- Step 2: Prepare Shaders ----------------
   const shadersLog = createElement('pre', { class: 'task-log hidden', id: 'prepare-shaders-log' }, '');
+  const shadersProgressFill = createElement('div', {
+    class: 'flow-progress-fill',
+    id: 'prepare-shaders-progress-bar',
+  });
+  const shadersProgressPercent = createElement('span', {
+    class: 'flow-progress-percent',
+    id: 'prepare-shaders-progress-percent',
+  }, '0%');
+  const shadersProgressMessage = createElement('span', {
+    class: 'flow-progress-message',
+    id: 'prepare-shaders-progress-message',
+  }, '');
+  const shadersProgressMeta = createElement('span', {
+    class: 'flow-progress-message',
+    id: 'prepare-shaders-progress-eta',
+  }, '');
+  const shadersProgress = createElement('div', {
+    class: 'flow-progress hidden',
+    id: 'prepare-shaders-progress',
+    role: 'progressbar',
+    'aria-valuemin': '0',
+    'aria-valuemax': '100',
+    'aria-valuenow': '0',
+    'aria-label': 'Shader preparation progress',
+  }, [
+    createElement('div', { class: 'flow-progress-track' }, [shadersProgressFill]),
+    createElement('div', { class: 'flow-progress-meta' }, [shadersProgressMessage, shadersProgressPercent, shadersProgressMeta]),
+  ]);
   const shadersBtn = createElement('button', { class: 'btn btn-primary btn-lg flow-btn', id: 'prepare-shaders-btn' }, [
     createSVG('cpu', 'w-5 h-5', '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/>'),
     createElement('span', {}, 'Prepare Shaders'),
@@ -97,6 +125,7 @@ export function PlayPage() {
       createElement('div', { class: 'flow-step-body' }, [
         shadersBtn,
         createElement('div', { class: 'flow-status', id: 'prepare-shaders-status' }, 'Ready.'),
+        shadersProgress,
         shadersLog,
       ]),
     ]),
@@ -179,6 +208,44 @@ export function PlayPage() {
     setRuntimesProgress(Number.isFinite(percent) ? percent : 0, message, stage);
   });
 
+  function formatTime(secs: number): string {
+    const m = Math.floor(secs / 60);
+    const s = Math.floor(secs % 60);
+    return `${m}:${String(s).padStart(2, '0')}`;
+  }
+
+  function setShadersProgress(percent: number, message: string, stage = '', elapsedSecs = 0, etaSecs = 0) {
+    const clamped = Math.max(0, Math.min(100, Number.isFinite(percent) ? percent : 0));
+    shadersProgress.classList.remove('hidden');
+    shadersProgress.classList.toggle('is-error', stage === 'error');
+    shadersProgress.classList.toggle('is-complete', clamped >= 100 && stage !== 'error');
+    shadersProgress.setAttribute('aria-valuenow', String(Math.round(clamped)));
+    shadersProgressFill.style.width = `${clamped}%`;
+    shadersProgressPercent.textContent = `${Math.round(clamped)}%`;
+    const timeParts: string[] = [];
+    if (elapsedSecs > 0) timeParts.push(`elapsed ${formatTime(elapsedSecs)}`);
+    if (etaSecs > 0 && stage !== 'complete') timeParts.push(`ETA ${formatTime(etaSecs)}`);
+    shadersProgressMessage.textContent = message;
+    shadersProgressMeta.textContent = timeParts.length > 0 ? timeParts.join('  ·  ') : '';
+  }
+
+  // Real-time progress emitted by the backend while vodka.exe prepare-shaders runs.
+  window.__TAURI__?.event?.listen?.('prepare-shaders-progress', (event: any) => {
+    const payload = event?.payload || {};
+    const percent = Number(payload.percent);
+    const message = typeof payload.message === 'string' ? payload.message : '';
+    const stage = typeof payload.stage === 'string' ? payload.stage : '';
+    const elapsed = Number(payload.elapsed_secs);
+    const eta = Number(payload.eta_secs);
+    setShadersProgress(
+      Number.isFinite(percent) ? percent : 0,
+      message,
+      stage,
+      Number.isFinite(elapsed) ? elapsed : 0,
+      Number.isFinite(eta) ? eta : 0,
+    );
+  });
+
   function currentUsername(): string {
     return (((page.querySelector('#mp-username') as HTMLInputElement)?.value || '').trim()) || 'Player';
   }
@@ -231,15 +298,20 @@ export function PlayPage() {
     logEl: string,
     command: string,
     label: string,
-    options: { progress?: boolean } = {},
+    options: { progress?: 'runtimes' | 'shaders' } = {},
   ) {
     button.disabled = true;
     const labelSpan = button.querySelector('span');
     labelSpan && (labelSpan.textContent = `${label}...`);
     setText(statusEl, `${label}...`);
     showLog(page.querySelector(`#${logEl}`), '');
+    const isShaders = options.progress === 'shaders';
     if (options.progress) {
-      setRuntimesProgress(0, 'Starting runtime verification...', 'start');
+      if (isShaders) {
+        setShadersProgress(0, 'Starting shader preparation...', 'start');
+      } else {
+        setRuntimesProgress(0, 'Starting runtime verification...', 'start');
+      }
     }
     try {
       const result = await window.__TAURI__.invoke(command);
@@ -247,10 +319,19 @@ export function PlayPage() {
       setText(statusEl, ok ? `${label} completed.` : `${label} finished with errors - see log.`);
       if (options.progress) {
         if (ok) {
-          setRuntimesProgress(100, 'All runtimes are ready.', 'complete');
+          if (isShaders) {
+            setShadersProgress(100, 'All shaders are ready.', 'complete');
+          } else {
+            setRuntimesProgress(100, 'All runtimes are ready.', 'complete');
+          }
         } else {
-          runtimesProgress.classList.add('is-error');
-          runtimesProgress.classList.remove('is-complete');
+          if (isShaders) {
+            shadersProgress.classList.add('is-error');
+            shadersProgress.classList.remove('is-complete');
+          } else {
+            runtimesProgress.classList.add('is-error');
+            runtimesProgress.classList.remove('is-complete');
+          }
         }
       }
       showLog(page.querySelector(`#${logEl}`), result?.output || '');
@@ -264,15 +345,21 @@ export function PlayPage() {
       const message = String(e?.message || e);
       setText(statusEl, `${label} failed: ${message}`);
       if (options.progress) {
-        runtimesProgress.classList.add('is-error');
-        runtimesProgress.classList.remove('is-complete');
-        runtimesProgressMessage.textContent = 'Runtime setup failed. See the log.';
+        if (isShaders) {
+          shadersProgress.classList.add('is-error');
+          shadersProgress.classList.remove('is-complete');
+          shadersProgressMessage.textContent = 'Shader preparation failed. See the log.';
+        } else {
+          runtimesProgress.classList.add('is-error');
+          runtimesProgress.classList.remove('is-complete');
+          runtimesProgressMessage.textContent = 'Runtime setup failed. See the log.';
+        }
       }
       showLog(page.querySelector(`#${logEl}`), message);
       notifications.add({ title: `${label} Failed`, message, level: 'error' });
     } finally {
       labelSpan && (labelSpan.textContent = label);
-      if (options.progress) runtimesBusy = false;
+      if (options.progress === 'runtimes') runtimesBusy = false;
       else shadersBusy = false;
       updateUI();
     }
@@ -283,14 +370,16 @@ export function PlayPage() {
     runtimesBusy = true;
     updateUI();
     runTask(runtimesBtn as HTMLButtonElement, 'get-runtimes-status', 'get-runtimes-log', 'run_get_runtimes', 'Get Runtimes', {
-      progress: true,
+      progress: 'runtimes',
     });
   });
   shadersBtn.addEventListener('click', () => {
     if (shadersBusy) return;
     shadersBusy = true;
     updateUI();
-    runTask(shadersBtn as HTMLButtonElement, 'prepare-shaders-status', 'prepare-shaders-log', 'prepare_shaders', 'Prepare Shaders');
+    runTask(shadersBtn as HTMLButtonElement, 'prepare-shaders-status', 'prepare-shaders-log', 'prepare_shaders', 'Prepare Shaders', {
+      progress: 'shaders',
+    });
   });
 
   launchBtn.addEventListener('click', async () => {

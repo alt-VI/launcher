@@ -923,11 +923,70 @@ body::after {
     color: var(--text-primary);
 }
 
+/* Custom checkbox - replaces native OS checkboxes */
+.form-checkbox {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    font-size: 14px;
+    color: var(--text-primary);
+    user-select: none;
+}
+
 .form-checkbox input {
+    /* Hide the native checkbox entirely */
+    position: absolute;
+    opacity: 0;
+    cursor: pointer;
+    height: 0;
+    width: 0;
+    margin: 0;
+}
+
+.checkbox-custom {
+    position: relative;
     width: 20px;
     height: 20px;
-    accent-color: var(--accent-primary);
-    cursor: pointer;
+    flex-shrink: 0;
+    background: var(--bg-tertiary);
+    border: 1.5px solid var(--border-primary);
+    border-radius: var(--radius-sm);
+    transition: all var(--transition-normal);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.form-checkbox:hover .checkbox-custom {
+    border-color: var(--border-secondary);
+    background: var(--bg-hover);
+}
+
+.form-checkbox input:checked ~ .checkbox-custom {
+    background: var(--accent-primary);
+    border-color: var(--accent-primary);
+    box-shadow: 0 0 12px var(--accent-glow);
+}
+
+.form-checkbox input:checked ~ .checkbox-custom::after {
+    content: '';
+    position: absolute;
+    width: 9px;
+    height: 5px;
+    border: 2px solid var(--bg-primary);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+}
+
+.form-checkbox input:focus-visible ~ .checkbox-custom {
+    outline: 2px solid var(--border-focus);
+    outline-offset: 1px;
+}
+
+.form-checkbox input:disabled ~ .checkbox-custom {
+    opacity: 0.5;
+    cursor: not-allowed;
 }
 
 .form-checkbox label {
@@ -937,8 +996,7 @@ body::after {
     user-select: none;
 }
 
-.form-checkbox input:checked + label,
-.form-checkbox input:checked {
+.form-checkbox input:checked ~ label {
     color: var(--accent-primary);
 }
 
