@@ -38,7 +38,7 @@ export function ModsPage() {
           createElement('h2', { class: 'card-title' }, 'ASI Plugins'),
         ]),
         createElement('div', { class: 'card-content' }, [
-          createElement('p', { class: 'text-muted mb-4' }, 'ASI plugins are loaded by the VODKA compatibility layer. Place .asi files in the mods folder.'),
+          createElement('p', { class: 'text-muted mb-4' }, 'ASI plugins are loaded by the alt:VI compatibility layer. Place .asi files in the mods folder.'),
           createElement('div', { class: 'table-container' }, [
             createElement('table', { class: 'table', id: 'asi-table' }, [
               createElement('thead', {}, [
@@ -88,7 +88,7 @@ export function ModsPage() {
           createElement('h2', { class: 'card-title' }, 'Lua Scripts'),
         ]),
         createElement('div', { class: 'card-content' }, [
-          createElement('p', { class: 'text-muted mb-4' }, 'Lua scripts for VI:MP. Requires vise-luau.asi to be installed.'),
+          createElement('p', { class: 'text-muted mb-4' }, 'Lua scripts for alt:VI multiplayer. Requires vise-luau.asi to be installed.'),
           createElement('div', { class: 'flex gap-3 mb-4' }, [
             createElement('button', { class: 'btn btn-primary', id: 'create-lua-script' }, [
               createSVG('plus', 'w-5 h-5', '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>'),

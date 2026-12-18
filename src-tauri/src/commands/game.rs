@@ -1,10 +1,12 @@
 //! Game-related Tauri commands
 
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, State};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 use tokio::process::Command as AsyncCommand;
 
 use crate::commands::settings::persist_settings;
@@ -65,6 +67,234 @@ pub struct RuntimeStatus {
     pub installed: bool,
     pub version: Option<String>,
     pub required: bool,
+}
+
+/// Outcome of a long-running launcher task (Get Runtimes / Prepare Shaders).
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct TaskResult {
+    pub success: bool,
+    pub output: String,
+}
+
+fn combine_output(output: &std::process::Output) -> String {
+    let mut text = String::new();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if !stdout.trim().is_empty() {
+        text.push_str(stdout.trim_end());
+    }
+    if !stderr.trim().is_empty() {
+        if !text.is_empty() {
+            text.push_str("\n");
+        }
+        text.push_str(stderr.trim_end());
+    }
+    if text.is_empty() {
+        text = format!("Process exited with {}", output.status);
+    }
+    // Keep the returned log to a sane size for the UI.
+    const MAX: usize = 16_000;
+    if text.len() > MAX {
+        let mut cut = text.len() - MAX;
+        while !text.is_char_boundary(cut) {
+            cut += 1;
+        }
+        text = format!("...\n{}", &text[cut..]);
+    }
+    text
+}
+
+/// Progress payload emitted on the `get-runtimes-progress` Tauri event while
+/// `get-runtimes.ps1` downloads and verifies each runtime.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct RuntimesProgress {
+    pub percent: f64,
+    pub message: String,
+    #[serde(default)]
+    pub stage: String,
+}
+
+/// Step 1 of the 3-click flow: run the bundled `get-runtimes.ps1` for every
+/// runtime component against the auto-provisioned VODKA directory. Streams
+/// machine-readable progress markers to the UI as real-time events.
+#[tauri::command]
+pub async fn run_get_runtimes(
+    app: AppHandle,
+    state: State<'_, LauncherState>,
+) -> Result<TaskResult, String> {
+    let settings = state.settings.lock().unwrap().clone();
+    let layout = crate::commands::runtime::ensure_runtime_layout()?;
+    let vodka_dir = crate::commands::runtime::resolve_vodka_dir(
+        settings.vodka_path.as_deref(),
+        settings.game_install_path.as_deref(),
+    )
+    .unwrap_or_else(|| layout.vodka_dir.clone());
+
+    // Make sure the script is available inside the resolved VODKA directory.
+    let script = layout.get_runtimes_script();
+    if !script.is_file() {
+        return Err(format!(
+            "Bundled get-runtimes.ps1 is missing at {}",
+            script.display()
+        ));
+    }
+    let vodka_script = vodka_dir.join("scripts").join("get-runtimes.ps1");
+    if let Some(parent) = vodka_script.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::copy(&script, &vodka_script);
+
+    let components = "D3D12,DLSS,Streamline,MFG,FSR,XeSS,SDL3";
+    let mut cmd = AsyncCommand::new("powershell");
+    cmd.arg("-NoProfile")
+        .arg("-ExecutionPolicy")
+        .arg("Bypass")
+        .arg("-File")
+        .arg(&vodka_script)
+        .arg("-Destination")
+        .arg(&vodka_dir)
+        .arg("-Components")
+        .arg(components)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Failed to run get-runtimes.ps1: {}", e))?;
+
+    let emit_progress = |percent: f64, message: &str, stage: &str| {
+        let _ = app.emit(
+            "get-runtimes-progress",
+            RuntimesProgress {
+                percent: percent.clamp(0.0, 100.0),
+                message: message.to_string(),
+                stage: stage.to_string(),
+            },
+        );
+    };
+    emit_progress(0.0, "Starting runtime verification...", "start");
+
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+    let stderr_task = tokio::spawn(async move {
+        let mut buf = Vec::new();
+        if let Some(mut err) = stderr {
+            let _ = err.read_to_end(&mut buf).await;
+        }
+        buf
+    });
+
+    let mut output = String::new();
+    let mut last_percent = 0.0f64;
+    if let Some(out) = stdout {
+        let mut reader = BufReader::new(out).lines();
+        while let Ok(Some(line)) = reader.next_line().await {
+            if let Some(payload) = line.strip_prefix("##ALTVI_PROGRESS##") {
+                if let Ok(progress) = serde_json::from_str::<RuntimesProgress>(payload.trim()) {
+                    last_percent = last_percent.max(progress.percent);
+                    emit_progress(progress.percent, &progress.message, &progress.stage);
+                }
+                continue;
+            }
+            if !line.trim().is_empty() {
+                if !output.is_empty() {
+                    output.push('\n');
+                }
+                output.push_str(line.trim_end());
+            }
+        }
+    }
+
+    let status = child
+        .wait()
+        .await
+        .map_err(|e| format!("Failed to wait for get-runtimes.ps1: {}", e))?;
+    let stderr_bytes = stderr_task.await.unwrap_or_default();
+    let stderr_text = String::from_utf8_lossy(&stderr_bytes);
+    if !stderr_text.trim().is_empty() {
+        if !output.is_empty() {
+            output.push('\n');
+        }
+        output.push_str(stderr_text.trim_end());
+    }
+    if output.is_empty() {
+        output = format!("Process exited with {}", status);
+    }
+    // Keep the returned log to a sane size for the UI.
+    const MAX: usize = 16_000;
+    if output.len() > MAX {
+        let mut cut = output.len() - MAX;
+        while !output.is_char_boundary(cut) {
+            cut += 1;
+        }
+        output = format!("...\n{}", &output[cut..]);
+    }
+
+    let success = status.success();
+    if success {
+        if last_percent < 100.0 {
+            emit_progress(100.0, "All runtimes are ready.", "complete");
+        }
+    } else {
+        emit_progress(last_percent, "Runtime setup reported errors. See the log.", "error");
+    }
+
+    Ok(TaskResult { success, output })
+}
+
+/// Step 2 of the 3-click flow: compile/prepare shaders through the bundled
+/// VODKA runtime (`vodka.exe prepare-shaders <game> --pipelines`).
+#[tauri::command]
+pub async fn prepare_shaders(state: State<'_, LauncherState>) -> Result<TaskResult, String> {
+    let mut settings = state.settings.lock().unwrap().clone();
+
+    let game_dir = crate::commands::runtime::find_game_dir(settings.game_install_path.as_deref())
+        .ok_or_else(|| {
+            "GTA VI installation was not found automatically. Select your GTA VI folder in Settings once."
+                .to_string()
+        })?;
+    if settings.game_install_path.as_deref() != Some(game_dir.to_string_lossy().as_ref()) {
+        settings.game_install_path = Some(game_dir.to_string_lossy().to_string());
+        persist_settings(&settings)?;
+        *state.settings.lock().unwrap() = settings.clone();
+    }
+
+    let vodka_dir = crate::commands::runtime::resolve_vodka_dir(
+        settings.vodka_path.as_deref(),
+        settings.game_install_path.as_deref(),
+    )
+    .ok_or_else(|| "The built-in VODKA runtime was not found in this launcher build.".to_string())?;
+    let vodka_exe = vodka_dir.join("vodka.exe");
+    if !vodka_exe.is_file() {
+        return Err(format!("vodka.exe not found in {}", vodka_dir.display()));
+    }
+
+    let base = dirs::data_local_dir().unwrap_or_default().join("alt-vi");
+    let data_dir = base.join("profiles").join("default").join("data");
+    let cache_dir = base.join("profiles").join("default").join("cache");
+    let _ = std::fs::create_dir_all(&data_dir);
+    let _ = std::fs::create_dir_all(&cache_dir);
+
+    let mut cmd = AsyncCommand::new(&vodka_exe);
+    cmd.arg("prepare-shaders")
+        .arg(&game_dir)
+        .arg("--pipelines")
+        .env("LARP_DATA_DIR", &data_dir)
+        .env("LARP_CACHE_DIR", &cache_dir);
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    let output = cmd
+        .output()
+        .await
+        .map_err(|e| format!("Failed to start VODKA shader preparation: {}", e))?;
+
+    Ok(TaskResult {
+        success: output.status.success(),
+        output: combine_output(&output),
+    })
 }
 
 fn is_game_dir(path: &Path) -> bool {
@@ -552,6 +782,7 @@ fn runtime_definitions() -> Vec<(&'static str, &'static str, bool)> {
         ("Direct3D 12 Agility SDK", "d3d12", true),
         ("DLSS", "dlss", false),
         ("FidelityFX (FSR)", "fsr", false),
+        ("Intel XeSS", "xess", false),
         ("Streamline", "streamline", false),
         ("MFG-Unlocker", "mfg-unlocker", false),
         ("SDL3", "sdl3", false),
@@ -621,6 +852,7 @@ pub async fn install_runtime(
         "d3d12" | "direct3d 12 agility sdk" | "direct3d-12-agility-sdk" => "D3D12",
         "dlss" => "DLSS",
         "fsr" | "fidelityfx (fsr)" | "fidelityfx-fsr" => "FSR",
+        "xess" | "intel xess" | "intel-xess" => "XeSS",
         "streamline" => "Streamline",
         "mfg-unlocker" | "mfg" => "MFG",
         "sdl3" => "SDL3",
@@ -628,10 +860,13 @@ pub async fn install_runtime(
     };
 
     let mut cmd = AsyncCommand::new("powershell");
-    cmd.arg("-ExecutionPolicy")
+    cmd.arg("-NoProfile")
+        .arg("-ExecutionPolicy")
         .arg("Bypass")
         .arg("-File")
         .arg(&get_runtimes_script)
+        .arg("-Destination")
+        .arg(&vodka_path)
         .arg("-Components")
         .arg(component);
     #[cfg(windows)]
@@ -645,7 +880,7 @@ pub async fn install_runtime(
     if !output.status.success() {
         return Err(format!(
             "Runtime installation failed: {}",
-            String::from_utf8_lossy(&output.stderr)
+            combine_output(&output)
         ));
     }
 

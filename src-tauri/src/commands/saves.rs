@@ -54,7 +54,7 @@ fn resolve_save_source(source: &str, custom_path: Option<&str>) -> Result<PathBu
                 .find(|p| p.is_dir())
                 .ok_or_else(|| "No LarpCity save folder found on this PC".to_string())
         }
-        "vodka" => {
+        "legacy" | "vodka" => {
             let local = dirs::data_local_dir().unwrap_or_default();
             let candidates = [
                 local.join("vodka"),
@@ -64,7 +64,7 @@ fn resolve_save_source(source: &str, custom_path: Option<&str>) -> Result<PathBu
             candidates
                 .into_iter()
                 .find(|p| p.is_dir())
-                .ok_or_else(|| "No VODKA save folder found on this PC".to_string())
+                .ok_or_else(|| "No legacy launcher save folder found on this PC".to_string())
         }
         other => Err(format!("Unknown save source: {}", other)),
     }

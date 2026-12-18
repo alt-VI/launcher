@@ -4,7 +4,8 @@ import { createElement, createSVG } from '../utils/dom';
 const NAV_ITEMS = [
   { id: 'play', label: 'Play', icon: 'play' },
   { id: 'servers', label: 'Servers', icon: 'server' },
-  { id: 'vimp', label: 'VI:MP', icon: 'globe' },
+  { id: 'character', label: 'Character', icon: 'user' },
+  { id: 'vimp', label: 'Online', icon: 'globe' },
   { id: 'mods', label: 'Mods', icon: 'puzzle' },
   { id: 'saves', label: 'Saves', icon: 'database' },
   { id: 'settings', label: 'Settings', icon: 'settings' },
@@ -56,6 +57,7 @@ function createNavItem(item: { id: string; label: string; icon: string }) {
   const icons: Record<string, string> = {
     play: '<polygon points="5 3 19 12 5 21 5 3"/>',
     server: '<rect x="2" y="2" width="20" height="20" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="12" x2="6.01" y2="12"/><line x1="6" y1="18" x2="6.01" y2="18"/>',
+    user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
     globe: '<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
     puzzle: '<path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-2 2h-4m4 4h-4m-8 4h4m4 4h-4"/>',
     database: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>',

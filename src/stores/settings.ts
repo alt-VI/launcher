@@ -11,6 +11,8 @@ interface LauncherSettings {
   close_to_tray: boolean;
   check_updates_on_start: boolean;
   release_channel: string;
+  /** Legacy third-party server families are blocked unless explicitly allowed. */
+  allow_legacy_servers: boolean;
   vimp_username: string | null;
   character_name: string | null;
   vimp_voice_enabled: boolean;
@@ -42,6 +44,7 @@ const defaultSettings: LauncherSettings = {
   close_to_tray: true,
   check_updates_on_start: true,
   release_channel: 'stable',
+  allow_legacy_servers: false,
   vimp_username: null,
   character_name: null,
   vimp_voice_enabled: true,

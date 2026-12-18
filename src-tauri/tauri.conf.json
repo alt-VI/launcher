@@ -4,16 +4,16 @@
   "version": "0.1.0",
   "identifier": "app.alt-vi.launcher",
   "build": {
-    "beforeDevCommand": "pnpm dev",
+    "beforeDevCommand": "npm run dev",
     "devUrl": "http://127.0.0.1:1420",
-    "beforeBuildCommand": "pnpm build",
+    "beforeBuildCommand": "npm run build",
     "frontendDist": "../dist"
   },
   "app": {
     "windows": [{
       "label": "main",
       "create": true,
-      "title": "alt-VI Launcher",
+      "title": "alt:VI Launcher",
       "decorations": false,
       "width": 1040,
       "height": 700,

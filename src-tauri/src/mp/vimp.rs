@@ -12,11 +12,11 @@ use futures_util::{SinkExt, StreamExt};
 
 use crate::mp::types::*;
 
-/// Masterlist URL - uses VI:MP's public masterlist (https://masterlist.vimp.app)
-/// Can be overridden via MASTERLIST_URL environment variable for alt-VI deployment
+/// Server list source. Locked to the alt-VI/masterlist GitHub repository
+/// (`servers.json`); the legacy `masterlist.vimp.app` API is never queried.
+/// See `crate::mp::masterlist::fetch_masterlist` for the active browser.
 pub fn masterlist_url() -> String {
-    std::env::var("MASTERLIST_URL")
-        .unwrap_or_else(|_| "https://masterlist.vimp.app".to_string())
+    crate::mp::masterlist::DEFAULT_MASTERLIST_URL.to_string()
 }
 
 /// Resources API URL - uses VI:MP's public resources (https://resources.vimp.app)

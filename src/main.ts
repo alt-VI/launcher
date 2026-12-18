@@ -32,7 +32,7 @@ const notificationStore = useNotificationStore;
 // Load settings on startup
 await settingsStore.load();
 
-// Sync username/character from settings into the VI:MP store
+// Sync username/character from settings into the online store
 if (settingsStore.state.settings.vimp_username) {
   vimpStore.setUsername(settingsStore.state.settings.vimp_username);
 }

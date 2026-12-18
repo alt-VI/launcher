@@ -9,7 +9,7 @@ export function Header() {
     createElement('div', { class: 'header-left', 'data-tauri-drag-region': 'true' }, [
       createElement('a', { class: 'logo', href: '#', 'data-tauri-drag-region': 'true' }, [
         createElement('div', { class: 'logo-icon', 'data-tauri-drag-region': 'true' }, 'VI'),
-        createElement('span', { class: 'logo-text', 'data-tauri-drag-region': 'true' }, 'alt-VI Launcher'),
+        createElement('span', { class: 'logo-text', 'data-tauri-drag-region': 'true' }, 'alt:VI'),
       ]),
     ]),
     createElement('div', { class: 'header-right' }, [

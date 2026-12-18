@@ -1,5 +1,6 @@
 // Saves Page
 import { createElement, createSVG } from '../utils/dom';
+import { createDropdown } from '../utils/dropdown';
 import { useNotificationStore } from '../stores/notifications';
 
 export function SavesPage() {
@@ -43,15 +44,15 @@ export function SavesPage() {
                 createElement('h2', { class: 'card-title' }, 'Import Saves'),
             ]),
             createElement('div', { class: 'card-content' }, [
-                createElement('p', { class: 'text-muted mb-4' }, 'Import saves from LarpCity, VODKA, or other compatibility layers.'),
+                createElement('p', { class: 'text-muted mb-4' }, 'Import saves from LarpCity or other compatible launchers.'),
                 createElement('div', { class: 'grid grid-cols-3 gap-4' }, [
                     createElement('button', { class: 'btn btn-secondary justify-start', id: 'import-larpcity' }, [
                         createSVG('database', 'w-5 h-5', '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>'),
                         'LarpCity',
                     ]),
-                    createElement('button', { class: 'btn btn-secondary justify-start', id: 'import-vodka' }, [
+                    createElement('button', { class: 'btn btn-secondary justify-start', id: 'import-legacy' }, [
                         createSVG('database', 'w-5 h-5', '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>'),
-                        'VODKA',
+                        'Legacy Launcher',
                     ]),
                     createElement('button', { class: 'btn btn-secondary justify-start', id: 'import-custom' }, [
                         createSVG('folder', 'w-5 h-5', '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>'),
@@ -100,11 +101,15 @@ export function SavesPage() {
                     ]),
                     createElement('div', { class: 'form-group' }, [
                         createElement('label', { class: 'form-label', for: 'profile-base' }, 'Base Profile'),
-                        createElement('select', { class: 'form-select', id: 'profile-base' }, [
-                            createElement('option', { value: 'default' }, 'Default (Clean)'),
-                            createElement('option', { value: 'larpcity' }, 'Import from LarpCity'),
-                            createElement('option', { value: 'vodka' }, 'Import from VODKA'),
-                        ]),
+                        createDropdown({
+                            id: 'profile-base',
+                            value: 'default',
+                            options: [
+                                { value: 'default', label: 'Default (Clean)' },
+                                { value: 'larpcity', label: 'Import from LarpCity' },
+                                { value: 'legacy', label: 'Import from legacy launcher' },
+                            ],
+                        }),
                     ]),
                 ]),
                 createElement('div', { class: 'modal-footer' }, [
@@ -147,12 +152,12 @@ export function SavesPage() {
         }
     });
     
-    page.querySelector('#import-vodka')?.addEventListener('click', async () => {
+    page.querySelector('#import-legacy')?.addEventListener('click', async () => {
         try {
-            const count = await window.__TAURI__.invoke('import_saves', { source: 'vodka' });
+            const count = await window.__TAURI__.invoke('import_saves', { source: 'legacy' });
             notifications.add({
                 title: 'Saves Imported',
-                message: `Imported ${count ?? 0} save file(s) from VODKA.`,
+                message: `Imported ${count ?? 0} save file(s) from the legacy launcher.`,
                 level: 'success',
             });
             loadProfiles();

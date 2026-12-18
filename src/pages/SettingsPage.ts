@@ -1,5 +1,6 @@
 // Settings Page
 import { createElement, createSVG } from '../utils/dom';
+import { createDropdown } from '../utils/dropdown';
 import { useSettingsStore } from '../stores/settings';
 import { useGameStore } from '../stores/game';
 import { useVimpStore } from '../stores/vimp';
@@ -21,9 +22,9 @@ export function SettingsPage() {
     // Tabs
     createElement('div', { class: 'tabs' }, [
       createElement('button', { class: 'tab active', 'data-tab': 'general' }, 'General'),
-      createElement('button', { class: 'tab', 'data-tab': 'game' }, 'Game & VODKA'),
+      createElement('button', { class: 'tab', 'data-tab': 'game' }, 'Game & Runtime'),
       createElement('button', { class: 'tab', 'data-tab': 'graphics' }, 'Graphics'),
-      createElement('button', { class: 'tab', 'data-tab': 'vimp' }, 'VI:MP'),
+      createElement('button', { class: 'tab', 'data-tab': 'vimp' }, 'Online'),
       createElement('button', { class: 'tab', 'data-tab': 'updates' }, 'Updates'),
       createElement('button', { class: 'tab', 'data-tab': 'advanced' }, 'Advanced'),
     ]),
@@ -35,22 +36,30 @@ export function SettingsPage() {
         createElement('div', { class: 'settings-grid' }, [
           createElement('div', { class: 'form-group' }, [
             createElement('label', { class: 'form-label', for: 'theme' }, 'Theme'),
-            createElement('select', { class: 'form-select', id: 'theme' }, [
-              createElement('option', { value: 'dark' }, 'Dark'),
-              createElement('option', { value: 'light' }, 'Light'),
-              createElement('option', { value: 'system' }, 'System'),
-            ]),
+            createDropdown({
+              id: 'theme',
+              value: 'dark',
+              options: [
+                { value: 'dark', label: 'Dark' },
+                { value: 'light', label: 'Light' },
+                { value: 'system', label: 'System' },
+              ],
+            }),
           ]),
           createElement('div', { class: 'form-group' }, [
             createElement('label', { class: 'form-label', for: 'language' }, 'Language'),
-            createElement('select', { class: 'form-select', id: 'language' }, [
-              createElement('option', { value: 'en' }, 'English'),
-              createElement('option', { value: 'es' }, 'Español'),
-              createElement('option', { value: 'fr' }, 'Français'),
-              createElement('option', { value: 'de' }, 'Deutsch'),
-              createElement('option', { value: 'ru' }, 'Русский'),
-              createElement('option', { value: 'zh' }, '中文'),
-            ]),
+            createDropdown({
+              id: 'language',
+              value: 'en',
+              options: [
+                { value: 'en', label: 'English' },
+                { value: 'es', label: 'Español' },
+                { value: 'fr', label: 'Français' },
+                { value: 'de', label: 'Deutsch' },
+                { value: 'ru', label: 'Русский' },
+                { value: 'zh', label: '中文' },
+              ],
+            }),
           ]),
         ]),
       ]),
@@ -78,15 +87,28 @@ export function SettingsPage() {
           ]),
         ]),
       ]),
+
+      createElement('div', { class: 'settings-section', id: 'legacy-servers-section' }, [
+        createElement('h2', { class: 'settings-section-title' }, 'Server Safety'),
+        createElement('div', { class: 'card' }, [
+          createElement('div', { class: 'card-content' }, [
+            createElement('p', { class: 'text-muted mb-4' }, 'By default the launcher only connects to alt:VI servers. Legacy third-party server families are blocked for your safety and are hidden from the server browser.'),
+            createElement('label', { class: 'form-checkbox' }, [
+              createElement('input', { type: 'checkbox', id: 'allow-legacy-servers' }),
+              createElement('label', { for: 'allow-legacy-servers' }, 'Allow legacy third-party servers (not recommended)'),
+            ]),
+          ]),
+        ]),
+      ]),
     ]),
     
-    // Game & VODKA Tab
+    // Game & Runtime Tab
     createElement('div', { class: 'tab-content', id: 'tab-game' }, [
       createElement('div', { class: 'settings-section' }, [
         createElement('h2', { class: 'settings-section-title' }, 'GTA VI Installation'),
         createElement('div', { class: 'card' }, [
           createElement('div', { class: 'card-content' }, [
-            createElement('p', { class: 'text-muted mb-4' }, 'VODKA, VI:MP and SixM are built into alt-VI. Only the GTA VI game folder needs to be located.'),
+            createElement('p', { class: 'text-muted mb-4' }, 'The runtime, multiplayer client and server tools are built into alt:VI. Only the GTA VI game folder needs to be located.'),
             createElement('div', { class: 'flex items-center gap-4 mb-4' }, [
               createElement('div', {
                 class: `status-indicator ${gameStore.state.status.installed ? 'online' : 'offline'}`,
@@ -114,7 +136,7 @@ export function SettingsPage() {
       ]),
       
       createElement('div', { class: 'settings-section' }, [
-        createElement('h2', { class: 'settings-section-title' }, 'VODKA Compatibility Layer (Built-in)'),
+        createElement('h2', { class: 'settings-section-title' }, 'alt:VI Runtime (Built-in)'),
         createElement('div', { class: 'card' }, [
           createElement('div', { class: 'card-content' }, [
             createElement('div', { class: 'flex items-center gap-4 mb-4' }, [
@@ -124,7 +146,7 @@ export function SettingsPage() {
               }, []),
               createElement('div', {}, [
                 createElement('div', { class: 'font-medium', id: 'settings-vodka-status' },
-                  gameStore.state.status.vodka_installed ? 'Built-in VODKA Ready' : 'Built-in VODKA Unavailable'),
+                  gameStore.state.status.vodka_installed ? 'Built-in alt:VI Runtime Ready' : 'Built-in alt:VI Runtime Unavailable'),
                 createElement('div', { class: 'text-sm text-muted', id: 'settings-vodka-path' },
                   gameStore.state.status.vodka_path || 'Bundled with alt-VI'),
               ]),
@@ -155,7 +177,7 @@ export function SettingsPage() {
                 }, []),
                 createElement('div', { class: 'min-w-0' }, [
                   createElement('div', { class: 'font-medium', id: 'settings-vimp-status' },
-                    gameStore.state.status.vimp_installed ? 'VI:MP · Built-in Ready' : 'VI:MP · Built-in Unavailable'),
+                    gameStore.state.status.vimp_installed ? 'Multiplayer Client · Built-in Ready' : 'Multiplayer Client · Built-in Unavailable'),
                   createElement('div', { class: 'text-sm text-muted truncate', id: 'settings-vimp-path' },
                     gameStore.state.status.vimp_path || 'Bundled with alt-VI'),
                 ]),
@@ -167,7 +189,7 @@ export function SettingsPage() {
                 }, []),
                 createElement('div', { class: 'min-w-0' }, [
                   createElement('div', { class: 'font-medium', id: 'settings-sixm-status' },
-                    gameStore.state.status.sixm_installed ? 'SixM · Built-in Ready' : 'SixM · Built-in Unavailable'),
+                    gameStore.state.status.sixm_installed ? 'Online Services Module - Built-in Ready' : 'Online Services Module - Built-in Unavailable'),
                   createElement('div', { class: 'text-sm text-muted truncate', id: 'settings-sixm-path' },
                     gameStore.state.status.sixm_path || 'Bundled with alt-VI'),
                 ]),
@@ -181,7 +203,7 @@ export function SettingsPage() {
         createElement('h2', { class: 'settings-section-title' }, 'Runtimes'),
         createElement('div', { class: 'card' }, [
           createElement('div', { class: 'card-content' }, [
-            createElement('p', { class: 'text-muted mb-4' }, 'Manage VODKA runtime components (DLSS, FSR, Streamline, etc.)'),
+            createElement('p', { class: 'text-muted mb-4' }, 'Manage runtime components (DLSS, FSR, Streamline, etc.)'),
             createElement('div', { class: 'table-container' }, [
               createElement('table', { class: 'table', id: 'runtimes-table' }, [
                 createElement('thead', {}, [
@@ -211,13 +233,17 @@ export function SettingsPage() {
         createElement('div', { class: 'settings-grid' }, [
           createElement('div', { class: 'form-group' }, [
             createElement('label', { class: 'form-label', for: 'gfx-resolution' }, 'Resolution'),
-            createElement('select', { class: 'form-select', id: 'gfx-resolution' }, [
-              createElement('option', { value: '1920x1080' }, '1920x1080'),
-              createElement('option', { value: '2560x1440' }, '2560x1440'),
-              createElement('option', { value: '3840x2160' }, '3840x2160'),
-              createElement('option', { value: '3440x1440' }, '3440x1440 (Ultrawide)'),
-              createElement('option', { value: '2560x1080' }, '2560x1080 (Ultrawide)'),
-            ]),
+            createDropdown({
+              id: 'gfx-resolution',
+              value: '1920x1080',
+              options: [
+                { value: '1920x1080', label: '1920x1080' },
+                { value: '2560x1440', label: '2560x1440' },
+                { value: '3840x2160', label: '3840x2160' },
+                { value: '3440x1440', label: '3440x1440 (Ultrawide)' },
+                { value: '2560x1080', label: '2560x1080 (Ultrawide)' },
+              ],
+            }),
           ]),
           createElement('div', { class: 'form-group' }, [
             createElement('label', { class: 'form-checkbox' }, [
@@ -253,33 +279,45 @@ export function SettingsPage() {
         createElement('div', { class: 'settings-grid' }, [
           createElement('div', { class: 'form-group' }, [
             createElement('label', { class: 'form-label', for: 'gfx-upscaler' }, 'Upscaler'),
-            createElement('select', { class: 'form-select', id: 'gfx-upscaler' }, [
-              createElement('option', { value: 'dlss' }, 'DLSS (NVIDIA)'),
-              createElement('option', { value: 'fsr' }, 'FSR (AMD)'),
-              createElement('option', { value: 'xess' }, 'XeSS (Intel)'),
-              createElement('option', { value: 'taa' }, 'TAAU (Game Default)'),
-              createElement('option', { value: 'off' }, 'Off'),
-            ]),
+            createDropdown({
+              id: 'gfx-upscaler',
+              value: 'dlss',
+              options: [
+                { value: 'dlss', label: 'DLSS (NVIDIA)' },
+                { value: 'fsr', label: 'FSR (AMD)' },
+                { value: 'xess', label: 'XeSS (Intel)' },
+                { value: 'taa', label: 'TAAU (Game Default)' },
+                { value: 'off', label: 'Off' },
+              ],
+            }),
           ]),
           createElement('div', { class: 'form-group' }, [
             createElement('label', { class: 'form-label', for: 'gfx-upscaler_mode' }, 'Quality Mode'),
-            createElement('select', { class: 'form-select', id: 'gfx-upscaler_mode' }, [
-              createElement('option', { value: 'native' }, 'Native / DLAA'),
-              createElement('option', { value: 'ultra_quality' }, 'Ultra Quality'),
-              createElement('option', { value: 'quality' }, 'Quality'),
-              createElement('option', { value: 'balanced' }, 'Balanced'),
-              createElement('option', { value: 'performance' }, 'Performance'),
-              createElement('option', { value: 'ultra_performance' }, 'Ultra Performance'),
-            ]),
+            createDropdown({
+              id: 'gfx-upscaler_mode',
+              value: 'quality',
+              options: [
+                { value: 'native', label: 'Native / DLAA' },
+                { value: 'ultra_quality', label: 'Ultra Quality' },
+                { value: 'quality', label: 'Quality' },
+                { value: 'balanced', label: 'Balanced' },
+                { value: 'performance', label: 'Performance' },
+                { value: 'ultra_performance', label: 'Ultra Performance' },
+              ],
+            }),
           ]),
           createElement('div', { class: 'form-group' }, [
             createElement('label', { class: 'form-label', for: 'gfx-frame_generation' }, 'Frame Generation'),
-            createElement('select', { class: 'form-select', id: 'gfx-frame_generation' }, [
-              createElement('option', { value: 'off' }, 'Off'),
-              createElement('option', { value: '2x' }, '2x'),
-              createElement('option', { value: '3x' }, '3x'),
-              createElement('option', { value: '4x' }, '4x'),
-            ]),
+            createDropdown({
+              id: 'gfx-frame_generation',
+              value: 'off',
+              options: [
+                { value: 'off', label: 'Off' },
+                { value: '2x', label: '2x' },
+                { value: '3x', label: '3x' },
+                { value: '4x', label: '4x' },
+              ],
+            }),
           ]),
           createElement('div', { class: 'form-group' }, [
             createElement('label', { class: 'form-checkbox' }, [
@@ -313,18 +351,11 @@ export function SettingsPage() {
           ]),
           createElement('div', { class: 'form-group' }, [
             createElement('label', { class: 'form-label', for: 'gfx-hdr_hud_brightness' }, 'HUD Brightness (nits)'),
-            createElement('select', { class: 'form-select', id: 'gfx-hdr_hud_brightness' }, [
-              createElement('option', { value: '80' }, '80'),
-              createElement('option', { value: '100' }, '100'),
-              createElement('option', { value: '120' }, '120'),
-              createElement('option', { value: '150' }, '150'),
-              createElement('option', { value: '180' }, '180'),
-              createElement('option', { value: '203' }, '203'),
-              createElement('option', { value: '250' }, '250'),
-              createElement('option', { value: '300' }, '300'),
-              createElement('option', { value: '400' }, '400'),
-              createElement('option', { value: '500' }, '500'),
-            ]),
+            createDropdown({
+              id: 'gfx-hdr_hud_brightness',
+              value: '150',
+              options: ['80', '100', '120', '150', '180', '203', '250', '300', '400', '500'].map((v) => ({ value: v, label: v })),
+            }),
           ]),
         ]),
       ]),
@@ -382,12 +413,16 @@ export function SettingsPage() {
           ]),
           createElement('div', { class: 'form-group' }, [
             createElement('label', { class: 'form-label', for: 'gfx-ray_tracing_quality' }, 'Quality'),
-            createElement('select', { class: 'form-select', id: 'gfx-ray_tracing_quality' }, [
-              createElement('option', { value: 'low' }, 'Low'),
-              createElement('option', { value: 'medium' }, 'Medium'),
-              createElement('option', { value: 'high' }, 'High'),
-              createElement('option', { value: 'ultra' }, 'Ultra'),
-            ]),
+            createDropdown({
+              id: 'gfx-ray_tracing_quality',
+              value: 'medium',
+              options: [
+                { value: 'low', label: 'Low' },
+                { value: 'medium', label: 'Medium' },
+                { value: 'high', label: 'High' },
+                { value: 'ultra', label: 'Ultra' },
+              ],
+            }),
           ]),
         ]),
       ]),
@@ -400,7 +435,7 @@ export function SettingsPage() {
       ]),
     ]),
     
-    // VI:MP Tab
+    // Online Tab
     createElement('div', { class: 'tab-content', id: 'tab-vimp' }, [
       createElement('div', { class: 'settings-section' }, [
         createElement('h2', { class: 'settings-section-title' }, 'Account'),
@@ -437,15 +472,19 @@ export function SettingsPage() {
           ]),
           createElement('div', { class: 'form-group' }, [
             createElement('label', { class: 'form-label', for: 'vimp-voice-input' }, 'Input Device'),
-            createElement('select', { class: 'form-select', id: 'vimp-voice-input' }, [
-              createElement('option', { value: '' }, 'Default'),
-            ]),
+            createDropdown({
+              id: 'vimp-voice-input',
+              value: '',
+              options: [{ value: '', label: 'Default' }],
+            }),
           ]),
           createElement('div', { class: 'form-group' }, [
             createElement('label', { class: 'form-label', for: 'vimp-voice-output' }, 'Output Device'),
-            createElement('select', { class: 'form-select', id: 'vimp-voice-output' }, [
-              createElement('option', { value: '' }, 'Default'),
-            ]),
+            createDropdown({
+              id: 'vimp-voice-output',
+              value: '',
+              options: [{ value: '', label: 'Default' }],
+            }),
           ]),
         ]),
       ]),
@@ -494,11 +533,15 @@ export function SettingsPage() {
         createElement('div', { class: 'settings-grid' }, [
           createElement('div', { class: 'form-group' }, [
             createElement('label', { class: 'form-label', for: 'release-channel' }, 'Channel'),
-            createElement('select', { class: 'form-select', id: 'release-channel' }, [
-              createElement('option', { value: 'stable' }, 'Stable'),
-              createElement('option', { value: 'beta' }, 'Beta'),
-              createElement('option', { value: 'alpha' }, 'Alpha'),
-            ]),
+            createDropdown({
+              id: 'release-channel',
+              value: 'stable',
+              options: [
+                { value: 'stable', label: 'Stable' },
+                { value: 'beta', label: 'Beta' },
+                { value: 'alpha', label: 'Alpha' },
+              ],
+            }),
           ]),
         ]),
       ]),
@@ -568,13 +611,38 @@ export function SettingsPage() {
             ]),
             createElement('div', { class: 'text-sm text-muted space-y-1' }, [
               createElement('div', {}, 'A unified launcher for GTA VI multiplayer'),
-              createElement('div', {}, 'Combining VODKA emulation, VI:MP servers, and SixM online features'),
+              createElement('div', {}, 'One runtime, one server browser, one character system'),
               createElement('div', {}, 'Built with Tauri, Rust, and TypeScript'),
             ]),
             createElement('div', { class: 'mt-4 flex gap-3' }, [
               createElement('button', { class: 'btn btn-secondary', id: 'view-license' }, 'View License'),
-              createElement('button', { class: 'btn btn-secondary', id: 'view-credits' }, 'Credits'),
+              createElement('button', { class: 'btn btn-secondary', id: 'view-credits' }, 'Credits & Attributions'),
               createElement('button', { class: 'btn btn-secondary', id: 'report-issue' }, 'Report Issue'),
+            ]),
+          ]),
+        ]),
+      ]),
+
+      createElement('div', { class: 'settings-section', id: 'credits-attributions' }, [
+        createElement('h2', { class: 'settings-section-title' }, 'Credits & Attributions'),
+        createElement('div', { class: 'card' }, [
+          createElement('div', { class: 'card-content credits-list' }, [
+            createElement('p', { class: 'text-muted mb-4' }, 'alt:VI builds on the work of these open projects. Their names appear here, in Settings, by way of credit.'),
+            createElement('div', { class: 'credit-item' }, [
+              createElement('div', { class: 'credit-name' }, 'VI:MP'),
+              createElement('div', { class: 'text-sm text-muted' }, 'Multiplayer protocol, client, server runtime, native scripting catalog and launcher foundation. GPL-3.0-or-later. https://github.com/VI-MP/VI-MP'),
+            ]),
+            createElement('div', { class: 'credit-item' }, [
+              createElement('div', { class: 'credit-name' }, 'SixM'),
+              createElement('div', { class: 'text-sm text-muted' }, 'Online services module and server ban handling adapted from SixM. MIT license. https://github.com/DerpyLeader/SixM'),
+            ]),
+            createElement('div', { class: 'credit-item' }, [
+              createElement('div', { class: 'credit-name' }, 'VODKA'),
+              createElement('div', { class: 'text-sm text-muted' }, 'Runtime, compatibility layer, runtime downloader and shader preparation tooling. https://github.com/VODKA-dev'),
+            ]),
+            createElement('div', { class: 'credit-item' }, [
+              createElement('div', { class: 'credit-name' }, 'Open-source components'),
+              createElement('div', { class: 'text-sm text-muted' }, 'Tauri, Rust, tokio, reqwest, serde, zip, Lua 5.4, SQLite, mlua and rusqlite. Full license texts ship with their respective projects.'),
             ]),
           ]),
         ]),
@@ -616,6 +684,10 @@ export function SettingsPage() {
   
   page.querySelector('#auto-update')?.addEventListener('change', (e) => {
     settingsStore.updateSetting('auto_update', (e.target as HTMLInputElement).checked);
+  });
+
+  page.querySelector('#allow-legacy-servers')?.addEventListener('change', (e) => {
+    settingsStore.updateSetting('allow_legacy_servers', (e.target as HTMLInputElement).checked);
   });
   
   // Game paths
@@ -670,8 +742,8 @@ export function SettingsPage() {
       gameStore.updateStatus(status);
       updateGameUI(status);
       notifications.add({
-        title: 'Built-in VODKA Ready',
-        message: status.vodka_path || 'Bundled VODKA runtime located',
+        title: 'Built-in Runtime Ready',
+        message: status.vodka_path || 'Bundled alt:VI runtime located',
         level: 'success',
       });
     } catch (e: any) {
@@ -697,7 +769,7 @@ export function SettingsPage() {
       } else {
         notifications.add({
           title: 'Runtime Verified',
-          message: 'All built-in VODKA components were found.',
+          message: 'All built-in alt:VI runtime components were found.',
           level: 'success',
         });
       }
@@ -749,7 +821,7 @@ export function SettingsPage() {
     'fov',
   ]);
 
-  const graphicsInputs = page.querySelectorAll('#tab-graphics input, #tab-graphics select');
+  const graphicsInputs = page.querySelectorAll('#tab-graphics input, #tab-graphics .dropdown');
   graphicsInputs.forEach(input => {
     input.addEventListener('change', () => {
       saveGraphicsSettings(false);
@@ -781,7 +853,7 @@ export function SettingsPage() {
     }
   });
   
-  // VI:MP settings
+  // Online settings
   page.querySelector('#vimp-username')?.addEventListener('change', (e) => {
     const value = (e.target as HTMLInputElement).value;
     settingsStore.updateSetting('vimp_username', value || null);
@@ -894,11 +966,7 @@ export function SettingsPage() {
   });
 
   page.querySelector('#view-credits')?.addEventListener('click', async () => {
-    try {
-      await window.__TAURI__.invoke('open_external_url', { url: 'https://github.com/VI-MP/VI-MP' });
-    } catch (e: any) {
-      notifications.add({ title: 'Error', message: String(e?.message || e), level: 'error' });
-    }
+    document.querySelector('#credits-attributions')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   
   page.querySelector('#report-issue')?.addEventListener('click', async () => {
@@ -922,6 +990,7 @@ export function SettingsPage() {
     (page.querySelector('#start-minimized') as HTMLInputElement).checked = settings.start_minimized;
     (page.querySelector('#close-to-tray') as HTMLInputElement).checked = settings.close_to_tray;
     (page.querySelector('#auto-update') as HTMLInputElement).checked = settings.auto_update;
+    (page.querySelector('#allow-legacy-servers') as HTMLInputElement).checked = !!settings.allow_legacy_servers;
     
     (page.querySelector('#vimp-username') as HTMLInputElement).value = settings.vimp_username || '';
     const characterInput = page.querySelector('#settings-character-name') as HTMLInputElement | null;
@@ -971,11 +1040,11 @@ export function SettingsPage() {
     setText('settings-game-status', status.installed ? 'GTA VI Found' : 'GTA VI Not Found');
     setText('settings-game-path', status.path || 'Use Auto-Detect or Browse to locate GTA VI');
     setDot('settings-game-dot', !!status.installed);
-    setText('settings-vodka-status', status.vodka_installed ? 'Built-in VODKA Ready' : 'Built-in VODKA Unavailable');
+    setText('settings-vodka-status', status.vodka_installed ? 'Built-in alt:VI Runtime Ready' : 'Built-in alt:VI Runtime Unavailable');
     setText('settings-vodka-path', status.vodka_path || 'Bundled with alt-VI');
-    setText('settings-vimp-status', status.vimp_installed ? 'VI:MP · Built-in Ready' : 'VI:MP · Built-in Unavailable');
+    setText('settings-vimp-status', status.vimp_installed ? 'Multiplayer Client - Built-in Ready' : 'Multiplayer Client - Built-in Unavailable');
     setText('settings-vimp-path', status.vimp_path || 'Bundled with alt-VI');
-    setText('settings-sixm-status', status.sixm_installed ? 'SixM · Built-in Ready' : 'SixM · Built-in Unavailable');
+    setText('settings-sixm-status', status.sixm_installed ? 'Online Services Module - Built-in Ready' : 'Online Services Module - Built-in Unavailable');
     setText('settings-sixm-path', status.sixm_path || 'Bundled with alt-VI');
     setDot('settings-vodka-dot', !!status.vodka_installed);
     setDot('settings-vimp-dot', !!status.vimp_installed);
@@ -1034,7 +1103,7 @@ export function SettingsPage() {
     try {
       const settings = await window.__TAURI__.invoke('get_graphics_settings');
       Object.entries(settings).forEach(([key, value]) => {
-        const input = page.querySelector(`#gfx-${key}`) as HTMLInputElement | HTMLSelectElement | null;
+        const input = page.querySelector(`#gfx-${key}`) as (HTMLInputElement | HTMLSelectElement | (HTMLElement & { value: string })) | null;
         if (!input) return;
         if (input instanceof HTMLInputElement && input.type === 'checkbox') {
           input.checked = Boolean(value);
@@ -1054,17 +1123,17 @@ export function SettingsPage() {
   
   async function saveGraphicsSettings(notify = false) {
     const settings: Record<string, any> = {};
-    const graphicsInputs = page.querySelectorAll('#tab-graphics input, #tab-graphics select') as NodeListOf<HTMLInputElement | HTMLSelectElement>;
+    const graphicsInputs = page.querySelectorAll('#tab-graphics input, #tab-graphics .dropdown') as NodeListOf<HTMLElement>;
     
     graphicsInputs.forEach(input => {
       const key = input.id.replace('gfx-', '');
       if (input instanceof HTMLInputElement && input.type === 'checkbox') {
         settings[key] = input.checked;
       } else if (NUMERIC_GRAPHICS_KEYS.has(key)) {
-        const parsed = parseFloat(input.value);
+        const parsed = parseFloat(String((input as any).value));
         settings[key] = Number.isFinite(parsed) ? Math.round(parsed) : 0;
       } else {
-        settings[key] = input.value;
+        settings[key] = String((input as any).value ?? '');
       }
     });
     

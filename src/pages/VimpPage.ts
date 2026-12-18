@@ -1,5 +1,6 @@
-// VI:MP Page
+// Online Page
 import { createElement, createSVG } from '../utils/dom';
+import { createDropdown } from '../utils/dropdown';
 import { useVimpStore } from '../stores/vimp';
 import { useSettingsStore } from '../stores/settings';
 import { useNotificationStore } from '../stores/notifications';
@@ -12,7 +13,7 @@ export function VimpPage() {
   const page = createElement('div', { id: 'page-vimp', class: 'page' }, [
     createElement('div', { class: 'page-header' }, [
       createElement('div', {}, [
-        createElement('h1', { class: 'page-title' }, 'VI:MP'),
+        createElement('h1', { class: 'page-title' }, 'Online'),
         createElement('p', { class: 'page-subtitle' }, 'Multiplayer mod for GTA VI - Lua scripting, voice chat, resources'),
       ]),
     ]),
@@ -68,7 +69,7 @@ export function VimpPage() {
                 createElement('span', { class: 'font-medium', id: 'vimp-ping' }, `${vimpStore.state.ping}ms`),
               ]),
             ]),
-            createElement('div', { class: 'text-sm text-muted mt-4' }, 'VI:MP, SixM and VODKA are built into alt-VI — just pick a server and join.'),
+            createElement('div', { class: 'text-sm text-muted mt-4' }, 'Multiplayer, voice chat and hosting are built into alt:VI - just pick a server and join.'),
             createElement('div', { class: 'mt-4 flex gap-3' }, [
               createElement('button', { 
                 class: 'btn btn-primary', 
@@ -92,7 +93,7 @@ export function VimpPage() {
             createElement('div', { class: 'flex flex-col gap-3' }, [
               createElement('button', { class: 'btn btn-secondary justify-start', id: 'open-vimp-folder' }, [
                 createSVG('folder', 'w-5 h-5', '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>'),
-                'Open VI:MP Folder',
+                'Open Data Folder',
               ]),
               createElement('button', { class: 'btn btn-secondary justify-start', id: 'open-resources-folder' }, [
                 createSVG('folder', 'w-5 h-5', '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>'),
@@ -139,7 +140,7 @@ export function VimpPage() {
           createElement('h2', { class: 'card-title' }, 'Lua Scripting API'),
         ]),
         createElement('div', { class: 'card-content' }, [
-          createElement('p', { class: 'text-muted mb-4' }, 'VI:MP uses a Lua scripting API compatible with FiveM\'s native system.'),
+          createElement('p', { class: 'text-muted mb-4' }, 'alt:VI uses a Lua scripting API compatible with the FiveM native system.'),
           createElement('div', { class: 'flex flex-col gap-3' }, [
             createElement('button', { class: 'btn btn-secondary justify-start', id: 'open-natives' }, [
               createSVG('book', 'w-5 h-5', '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M6.5 2h13.5"/><path d="M6.5 8h13.5"/><path d="M6.5 14h13.5"/>'),
@@ -223,15 +224,19 @@ export function VimpPage() {
             ]),
             createElement('div', { class: 'form-group' }, [
               createElement('label', { class: 'form-label', for: 'voice-input-device' }, 'Input Device'),
-              createElement('select', { class: 'form-select', id: 'voice-input-device' }, [
-                createElement('option', { value: '' }, 'Default'),
-              ]),
+              createDropdown({
+                id: 'voice-input-device',
+                value: '',
+                options: [{ value: '', label: 'Default' }],
+              }),
             ]),
             createElement('div', { class: 'form-group' }, [
               createElement('label', { class: 'form-label', for: 'voice-output-device' }, 'Output Device'),
-              createElement('select', { class: 'form-select', id: 'voice-output-device' }, [
-                createElement('option', { value: '' }, 'Default'),
-              ]),
+              createDropdown({
+                id: 'voice-output-device',
+                value: '',
+                options: [{ value: '', label: 'Default' }],
+              }),
             ]),
             createElement('div', { class: 'form-group' }, [
               createElement('label', { class: 'form-label', for: 'voice-input-volume' }, 'Input Volume'),
@@ -284,10 +289,10 @@ export function VimpPage() {
     createElement('div', { class: 'tab-content', id: 'tab-server' }, [
       createElement('div', { class: 'card' }, [
         createElement('div', { class: 'card-header' }, [
-          createElement('h2', { class: 'card-title' }, 'Host a VI:MP Server'),
+          createElement('h2', { class: 'card-title' }, 'Host an alt:VI Server'),
         ]),
         createElement('div', { class: 'card-content' }, [
-          createElement('p', { class: 'text-muted mb-4' }, 'Host your own VI:MP server locally or via Pterodactyl panel.'),
+          createElement('p', { class: 'text-muted mb-4' }, 'Host your own alt:VI server locally or via Pterodactyl panel.'),
           createElement('div', { class: 'flex gap-3' }, [
             createElement('button', { class: 'btn btn-primary', id: 'host-local-btn' }, [
               createSVG('cpu', 'w-5 h-5', '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 4v4M15 4v4M4 9h4M4 15h4M16 9h4M16 15h4M9 20v-4M15 20v-4"/>'),
@@ -308,7 +313,7 @@ export function VimpPage() {
         createElement('div', { class: 'card-content' }, [
           createElement('div', { class: 'form-group' }, [
             createElement('label', { class: 'form-label', for: 'server-name' }, 'Server Name'),
-            createElement('input', { type: 'text', class: 'form-input', id: 'server-name', placeholder: 'My VI:MP Server' }),
+            createElement('input', { type: 'text', class: 'form-input', id: 'server-name', placeholder: 'My alt:VI Server' }),
           ]),
           createElement('div', { class: 'form-group' }, [
             createElement('label', { class: 'form-label', for: 'server-port' }, 'Port'),
@@ -320,12 +325,16 @@ export function VimpPage() {
           ]),
           createElement('div', { class: 'form-group' }, [
             createElement('label', { class: 'form-label', for: 'server-gamemode' }, 'Gamemode'),
-            createElement('select', { class: 'form-select', id: 'server-gamemode' }, [
-              createElement('option', { value: 'freeroam' }, 'Freeroam'),
-              createElement('option', { value: 'race' }, 'Race'),
-              createElement('option', { value: 'deathmatch' }, 'Deathmatch'),
-              createElement('option', { value: 'custom' }, 'Custom'),
-            ]),
+            createDropdown({
+              id: 'server-gamemode',
+              value: 'freeroam',
+              options: [
+                { value: 'freeroam', label: 'Freeroam' },
+                { value: 'race', label: 'Race' },
+                { value: 'deathmatch', label: 'Deathmatch' },
+                { value: 'custom', label: 'Custom' },
+              ],
+            }),
           ]),
           createElement('div', { class: 'form-group' }, [
             createElement('label', { class: 'form-label', for: 'server-password' }, 'Password (optional)'),
@@ -351,7 +360,7 @@ export function VimpPage() {
     });
   });
   
-  // VI:MP connection buttons
+  // Online connection buttons
   page.querySelector('#vimp-connect-btn')?.addEventListener('click', async () => {
     const servers = vimpStore.state.addedServers || [];
     const activeId = vimpStore.state.activeServerId;
@@ -377,7 +386,7 @@ export function VimpPage() {
       });
       notifications.add({
         title: 'Connecting',
-        message: `Launching VODKA with VI:MP + SixM and joining ${server.name} as ${character}...`,
+        message: `Launching GTA VI with the alt:VI connection module and joining ${server.name} as ${character}...`,
         level: 'success',
       });
     } catch (e: any) {
@@ -396,7 +405,7 @@ export function VimpPage() {
       vimpStore.setConnected(false);
       notifications.add({
         title: 'Disconnected',
-        message: 'Disconnected from the VI:MP server.',
+        message: 'Disconnected from the server.',
         level: 'info',
       });
     } catch (e: any) {
@@ -497,7 +506,7 @@ export function VimpPage() {
     }
     notifications.add({
       title: 'Voice Test',
-      message: 'Speak into your microphone; VI:MP shows your voice activity in-game.',
+      message: 'Speak into your microphone; alt:VI shows your voice activity in-game.',
       level: 'info',
     });
   });
@@ -538,7 +547,7 @@ export function VimpPage() {
 
   // Host server actions
   function serverFormValues() {
-    const name = ((page.querySelector('#server-name') as HTMLInputElement)?.value || 'My VI:MP Server').trim();
+    const name = ((page.querySelector('#server-name') as HTMLInputElement)?.value || 'My alt:VI Server').trim();
     const port = parseInt((page.querySelector('#server-port') as HTMLInputElement)?.value || '7788', 10);
     const maxPlayers = parseInt((page.querySelector('#server-max-players') as HTMLInputElement)?.value || '32', 10);
     const gamemode = (page.querySelector('#server-gamemode') as HTMLSelectElement)?.value || 'freeroam';

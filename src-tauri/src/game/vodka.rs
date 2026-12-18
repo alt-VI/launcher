@@ -140,10 +140,11 @@ pub async fn verify_installation(vodka_path: &PathBuf) -> Result<VerificationRes
     
     let checks = vec![
         ("vodka.exe", vodka_path.join("vodka.exe")),
-        ("vodka-launcher.exe", vodka_path.join("vodka-launcher.exe")),
         ("shader-replace", vodka_path.join("shader-replace")),
         ("runtimes", vodka_path.join("runtimes")),
         ("scripts", vodka_path.join("scripts")),
+        ("mods", vodka_path.join("mods")),
+        ("scripts/get-runtimes.ps1", vodka_path.join("scripts").join("get-runtimes.ps1")),
     ];
     
     for (name, path) in checks {
@@ -160,6 +161,10 @@ pub async fn verify_installation(vodka_path: &PathBuf) -> Result<VerificationRes
             result.missing_files.push(name.to_string());
         }
     }
+
+    // The standalone build does not ship the original VODKA launcher GUI; the
+    // alt-VI launcher replaces it entirely, so do not flag it as missing.
+    result.launcher_exe = true;
     
     Ok(result)
 }

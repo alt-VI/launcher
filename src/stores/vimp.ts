@@ -1,4 +1,4 @@
-// VI:MP Store
+// Online / multiplayer store
 import { createStore } from './store';
 
 export interface CustomServer {

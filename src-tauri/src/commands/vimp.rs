@@ -144,16 +144,10 @@ fn normalize_server(mut server: CustomServer) -> Result<CustomServer, String> {
         return Err("Server name is too long (maximum 96 characters)".to_string());
     }
 
-    let backend = server.backend.trim().to_ascii_lowercase();
-    let backend = if backend.is_empty() {
-        "vimp".to_string()
-    } else if backend == "vimp" || backend == "vi:mp" || backend == "vimp-mp" {
-        "vimp".to_string()
-    } else if backend == "sixm" || backend == "sixm-online" {
-        "sixm".to_string()
-    } else {
+    let backend = crate::mp::masterlist::normalize_backend(&server.backend);
+    if !matches!(backend.as_str(), "alt-vi" | "vimp" | "sixm") {
         return Err(format!("Unknown server type: {}", server.backend));
-    };
+    }
 
     let clean_optional = |v: Option<String>| {
         v.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
@@ -364,12 +358,16 @@ fn write_character_profile(
     character: &str,
     server: &CustomServer,
     address: &str,
+    outfit: &str,
+    profile_id: Option<&str>,
 ) {
     let dir = crate::commands::settings::config_dir();
     let _ = std::fs::create_dir_all(&dir);
     let profile = serde_json::json!({
         "username": username,
         "character": character,
+        "active_character_id": profile_id,
+        "outfit": outfit,
         "server": {
             "id": server.id,
             "name": server.name,
@@ -392,6 +390,7 @@ fn deploy_vimp_client(
     address: &str,
     username: &str,
     character: &str,
+    outfit: &str,
     settings: &crate::LauncherSettings,
 ) -> Result<(), String> {
     let asi = bundle.asi.as_ref().ok_or_else(|| {
@@ -445,6 +444,7 @@ fn deploy_vimp_client(
             "voice_output_device",
             settings.vimp_voice_output_device.clone().unwrap_or_default(),
         ),
+        ("character_outfit", outfit.to_string()),
     ];
     for (key, value) in updates {
         ini = upsert_ini_value(&ini, "vimp", key, &value);
@@ -460,6 +460,29 @@ fn deploy_vimp_client(
     );
     let _ = std::fs::write(&character_path, character_ini);
 
+    // alt:VI connection mod branding: deploy the alt:VI NUI theme next to the
+    // mod so the VI:MP in-game frontend is reskinned to alt:VI.
+    let brand_dir = runtime::runtime_root().join("brand");
+    let theme_dir = mods.join("alt-vi-theme");
+    let _ = std::fs::create_dir_all(&theme_dir);
+    for name in ["alt-vi-vimp.css", "alt-vi-vimp.js"] {
+        let src = brand_dir.join(name);
+        if src.is_file() {
+            let _ = copy_if_changed(&src, &theme_dir.join(name));
+        }
+    }
+
+    // Keep the runtime installer script beside vodka.exe so "Get Runtimes"
+    // always works, even on a fresh machine.
+    let script_src = runtime::runtime_root().join("scripts").join("get-runtimes.ps1");
+    if script_src.is_file() {
+        let script_dst = vodka_dir.join("scripts").join("get-runtimes.ps1");
+        if let Some(parent) = script_dst.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = copy_if_changed(&script_src, &script_dst);
+    }
+
     Ok(())
 }
 
@@ -472,7 +495,43 @@ pub async fn launch_multiplayer(
     character: Option<String>,
     password: Option<String>,
 ) -> Result<(), String> {
+    let server = {
+        let store = state.servers.lock().unwrap();
+        let wanted = server_id
+            .clone()
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| store.active_server_id.clone());
+        match wanted {
+            Some(id) => store.servers.iter().find(|s| s.id == id).cloned(),
+            None => store.servers.first().cloned(),
+        }
+    }
+    .ok_or_else(|| "No server selected. Pick a server from the alt:VI masterlist first.".to_string())?;
+
+    launch_with_server(app, state, server, username, character, password).await
+}
+
+/// Launch GTA VI through the bundled VODKA layer with the alt:VI connection mod
+/// active and auto-connect to `server`. Used for both local and masterlist joins.
+pub async fn launch_with_server(
+    app: AppHandle,
+    state: State<'_, LauncherState>,
+    server: CustomServer,
+    username: Option<String>,
+    character: Option<String>,
+    password: Option<String>,
+) -> Result<(), String> {
     let settings = state.settings.lock().unwrap().clone();
+
+    let backend = crate::mp::masterlist::normalize_backend(&server.backend);
+    if crate::mp::masterlist::is_legacy_backend(&backend) && !settings.allow_legacy_servers {
+        return Err(format!(
+            "Connections to legacy {} servers are blocked by default. \
+             Enable 'Allow legacy servers' in Settings to connect to {}.",
+            if backend == "sixm" { "SixM" } else { "VI:MP" },
+            server.name
+        ));
+    }
 
     let vodka_dir = runtime::resolve_vodka_dir(
         settings.vodka_path.as_deref(),
@@ -493,7 +552,7 @@ pub async fn launch_multiplayer(
                 .map(|p| p.to_string_lossy().to_string())
         })
         .ok_or_else(|| {
-            "GTA VI installation was not found. Locate the game folder in Settings.".to_string()
+            "GTA VI installation was not found. Use Auto-Detect or Browse in Settings.".to_string()
         })?;
     let game_exe = PathBuf::from(&game_path).join("game_scarlett_master.exe");
     if !game_exe.is_file() {
@@ -503,29 +562,20 @@ pub async fn launch_multiplayer(
         ));
     }
 
-    let server = {
-        let store = state.servers.lock().unwrap();
-        let wanted = server_id
-            .clone()
-            .filter(|s| !s.trim().is_empty())
-            .or_else(|| store.active_server_id.clone());
-        match wanted {
-            Some(id) => store.servers.iter().find(|s| s.id == id).cloned(),
-            None => store.servers.first().cloned(),
-        }
-    }
-    .ok_or_else(|| "No server selected. Add a server on the Servers page first.".to_string())?;
-
     let display_name = username
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .or_else(|| settings.vimp_username.clone())
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| "Player".to_string());
+    let character_store = crate::commands::characters::load_store();
+    let active_character = character_store.active();
+    let outfit = crate::commands::characters::outfit_string(active_character);
     let character_name = character
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .or_else(|| server.character.clone())
+        .or_else(|| active_character.map(|c| c.name.clone()))
         .or_else(|| settings.character_name.clone())
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| display_name.clone());
@@ -535,9 +585,27 @@ pub async fn launch_multiplayer(
         .or_else(|| server.password.clone());
 
     let address = format_server_address(&server.host, server.port);
-    write_character_profile(&display_name, &character_name, &server, &address);
+    write_character_profile(
+        &display_name,
+        &character_name,
+        &server,
+        &address,
+        &outfit,
+        active_character.map(|c| c.id.as_str()),
+    );
 
     let vimp_bundle = runtime::resolve_vimp_bundle();
+    if vimp_bundle.asi.is_some() {
+        deploy_vimp_client(
+            &vodka_dir,
+            &vimp_bundle,
+            &address,
+            &display_name,
+            &character_name,
+            &outfit,
+            &settings,
+        )?;
+    }
 
     // Same profile/data isolation as singleplayer.
     let active_profile = state.active_profile.lock().unwrap().clone();
@@ -581,14 +649,6 @@ pub async fn launch_multiplayer(
         }
         cmd
     } else {
-        deploy_vimp_client(
-            &vodka_dir,
-            &vimp_bundle,
-            &address,
-            &display_name,
-            &character_name,
-            &settings,
-        )?;
         let mut cmd = tokio::process::Command::new(&vodka_exe);
         cmd.arg("run")
             .arg(&game_exe)
@@ -893,6 +953,10 @@ fn find_vimp_server_exe() -> Option<PathBuf> {
     }
     if let Some(found) = runtime::bundled_executable(&["vimp-server.exe", "vimp-server"]) {
         candidates.push(found);
+    }
+    // Self-extracted runtime server directory (alt-vi-server.exe) comes next.
+    for name in ["alt-vi-server.exe", "vimp-server.exe"] {
+        candidates.push(runtime::runtime_root().join("server").join(name));
     }
     candidates.push(server_dir().join("vimp-server.exe"));
     // Workspace build output (when running from source).

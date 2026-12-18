@@ -25,7 +25,10 @@ use commands::game::{
     get_game_status, detect_game_installation, detect_vodka_installation, launch_game,
     prepare_game_profile, get_graphics_settings, set_graphics_settings, get_runtimes_status,
     install_runtime, verify_vodka_installation, verify_installation, apply_graphics_preset,
-    reset_graphics_settings,
+    reset_graphics_settings, run_get_runtimes, prepare_shaders,
+};
+use commands::masterlist::{
+    get_masterlist, refresh_masterlist, join_masterlist_server, get_runtime_layout,
 };
 use commands::vimp::{
     get_added_servers, add_server, update_server, remove_server, set_active_server,
@@ -34,7 +37,7 @@ use commands::vimp::{
     create_vimp_server_config, start_vimp_server, ServerStore,
 };
 use commands::settings::{
-    get_settings, save_settings, reset_settings, select_game_directory, select_vodka_directory,
+    get_settings, save_settings, reset_settings, select_game_directory,
 };
 use commands::updater::{check_updates, install_update, get_current_version};
 use commands::utils::{
@@ -49,6 +52,9 @@ use commands::mods::{
 };
 use commands::saves::{
     import_saves, create_save_backup, list_backups, restore_backup,
+};
+use commands::characters::{
+    get_characters, save_character, delete_character, set_active_character,
 };
 
 #[derive(Default)]
@@ -88,6 +94,9 @@ pub struct LauncherSettings {
     pub vimp_voice_input_device: Option<String>,
     pub vimp_voice_output_device: Option<String>,
     pub release_channel: String,
+    /// Legacy third-party multiplayer backends are blocked by default. Users
+    /// may opt in from Settings; alt-VI servers are always allowed.
+    pub allow_legacy_servers: bool,
     pub graphics: commands::game::GraphicsSettings,
 }
 
@@ -110,6 +119,7 @@ impl Default for LauncherSettings {
             vimp_voice_input_device: None,
             vimp_voice_output_device: None,
             release_channel: "stable".to_string(),
+            allow_legacy_servers: false,
             graphics: commands::game::GraphicsSettings::default(),
         }
     }
@@ -153,6 +163,13 @@ fn main() {
             verify_installation,
             apply_graphics_preset,
             reset_graphics_settings,
+            run_get_runtimes,
+            prepare_shaders,
+            // alt:VI masterlist commands (server browser)
+            get_masterlist,
+            refresh_masterlist,
+            join_masterlist_server,
+            get_runtime_layout,
             // VI:MP / multiplayer commands
             get_added_servers,
             add_server,
@@ -173,7 +190,6 @@ fn main() {
             save_settings,
             reset_settings,
             select_game_directory,
-            select_vodka_directory,
             // Updater commands
             check_updates,
             install_update,
@@ -201,6 +217,11 @@ fn main() {
             create_save_backup,
             list_backups,
             restore_backup,
+            // Character customization commands
+            get_characters,
+            save_character,
+            delete_character,
+            set_active_character,
             // Mod commands
             get_installed_mods,
             open_mods_folder,
@@ -211,6 +232,40 @@ fn main() {
             edit_mod,
         ])
         .setup(move |app| {
+            // Zero-config bootstrap: silently extract the embedded runtime
+            // payload (VODKA, alt:VI connection mod, SixM, server, scripts) into
+            // %LOCALAPPDATA%\alt-vi\runtime and record its layout.
+            match commands::runtime::ensure_runtime_layout() {
+                Ok(layout) => tracing::info!(
+                    "Runtime ready at {} (extracted_now={})",
+                    layout.root.display(),
+                    layout.extracted_now
+                ),
+                Err(e) => tracing::error!("Failed to provision embedded runtime: {}", e),
+            }
+
+            // Auto-locate GTA VI once and persist the path. The user is never
+            // asked for VODKA, VI:MP or SixM folders - those are bundled.
+            {
+                let state = app.state::<LauncherState>();
+                let mut settings = state.settings.lock().unwrap().clone();
+                let current_valid = settings
+                    .game_install_path
+                    .as_deref()
+                    .map(|p| commands::runtime::find_game_dir(Some(p)).is_some())
+                    .unwrap_or(false);
+                if !current_valid {
+                    if let Some(found) = commands::runtime::find_game_dir(None) {
+                        settings.game_install_path =
+                            Some(found.to_string_lossy().to_string());
+                        if let Err(e) = commands::settings::persist_settings(&settings) {
+                            tracing::warn!("Failed to persist auto-detected game path: {}", e);
+                        }
+                        *state.settings.lock().unwrap() = settings;
+                    }
+                }
+            }
+
             // The main window is created by Tauri (see tauri.conf.json).
             // Show and focus it explicitly so a stale/minimized state never hides the GUI.
             if let Some(window) = app.get_webview_window("main") {

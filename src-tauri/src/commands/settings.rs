@@ -95,19 +95,6 @@ pub async fn select_game_directory(app: AppHandle) -> Result<Option<String>, Str
     Ok(rx.await.unwrap_or(None))
 }
 
-#[tauri::command]
-pub async fn select_vodka_directory(app: AppHandle) -> Result<Option<String>, String> {
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    app.dialog()
-        .file()
-        .set_title("Select VODKA Installation Directory")
-        .pick_folder(move |result| {
-            let _ = tx.send(result.map(|p| p.to_string()));
-        });
-
-    Ok(rx.await.unwrap_or(None))
-}
-
 // Re-exported types for other command modules
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct SettingsPatch(pub serde_json::Value);

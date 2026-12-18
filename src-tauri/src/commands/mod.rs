@@ -1,6 +1,8 @@
 //! Tauri command handlers
 
+pub mod characters;
 pub mod game;
+pub mod masterlist;
 pub mod mods;
 pub mod profiles;
 pub mod runtime;
@@ -11,6 +13,7 @@ pub mod utils;
 pub mod vimp;
 
 pub use game::*;
+pub use masterlist::*;
 pub use mods::*;
 pub use profiles::*;
 pub use saves::*;

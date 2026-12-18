@@ -113,7 +113,7 @@ export const ipc = {
   resetGraphicsSettings: () => invoke<void>('reset_graphics_settings'),
   detectVodkaInstallation: () => invoke<any>('detect_vodka_installation'),
 
-  // VI:MP / multiplayer (local added servers, no masterlist)
+  // Online multiplayer (local added servers)
   getAddedServers: () => invoke<any>('get_added_servers'),
   addServer: (server: any) => invoke<any>('add_server', { server }),
   updateServer: (server: any) => invoke<any>('update_server', { server }),
@@ -132,7 +132,10 @@ export const ipc = {
   saveSettings: (settings: any) => invoke<void>('save_settings', { settings }),
   resetSettings: () => invoke<void>('reset_settings'),
   selectGameDirectory: () => invoke<string | null>('select_game_directory'),
-  selectVodkaDirectory: () => invoke<string | null>('select_vodka_directory'),
+  // Runtime, multiplayer client and server tools are bundled; there is no directory picker for them.
+  getMasterlist: () => invoke<any>('get_masterlist'),
+  joinMasterlistServer: (server: any, username?: string, character?: string, password?: string) =>
+    invoke<string>('join_masterlist_server', { server, username, character, password }),
   selectFolder: (title: string) => invoke<string | null>('select_folder', { title }),
   selectFile: (title: string, filters: any[]) => invoke<string | null>('select_file', { title, filters }),
 
