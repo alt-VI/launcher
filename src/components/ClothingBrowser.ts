@@ -3,7 +3,6 @@
 // Mounts once and updates reactively; no full re-renders on store changes.
 import { createElement, createSVG } from '../utils/dom';
 import { createDropdown } from '../utils/dropdown';
-import { ipc } from '../utils/ipc';
 import { useClothingStore } from '../stores/clothing';
 import { useVimpStore } from '../stores/vimp';
 import { useNotificationStore } from '../stores/notifications';
@@ -193,7 +192,7 @@ export function ClothingBrowser() {
   // Event wiring (done once)
   // ------------------------------------------------------------------
   function wireEvents() {
-    applyBtn = root.querySelector('#clothing-apply-btn');
+    applyBtn = root.querySelector('#clothing-apply-btn') as HTMLButtonElement | null;
     applyBtn?.addEventListener('click', applyOutfit);
 
     searchInput?.addEventListener('input', (e) => {
@@ -237,7 +236,7 @@ export function ClothingBrowser() {
       ]));
       return;
     }
-    pieces.forEach((piece) => {
+    pieces.forEach((piece: ClothingPieceTypeForBrowser) => {
       const inOutfit = store.outfit.some((i) => i.piece === piece.slug);
       const card = createElement('div', {
         class: `clothing-item-card ${inOutfit ? 'is-selected' : ''}`,
@@ -323,34 +322,34 @@ export function ClothingBrowser() {
 
   function updateMannequin() {
     if (!mannequin) return;
-    const head = mannequin.querySelector('#mannequin-head');
-    const torso = mannequin.querySelector('#mannequin-torso');
-    const legs = mannequin.querySelector('#mannequin-legs');
+    const head = mannequin.querySelector('#mannequin-head') as HTMLElement | null;
+    const torso = mannequin.querySelector('#mannequin-torso') as HTMLElement | null;
+    const legs = mannequin.querySelector('#mannequin-legs') as HTMLElement | null;
 
-    const find = (prefixes: string[]) => store.outfit.find(i => prefixes.some(p => i.slug.startsWith(p)));
+    const find = (prefixes: string[]) => store.outfit.find(i => prefixes.some(p => i.piece.startsWith(p)));
 
     if (head) {
       const hat = find(['hat', 'hair', 'helmet', 'bandana', 'cap']);
       head.className = `mannequin-part mannequin-head ${hat ? 'has-item' : ''}`;
-      head.title = hat ? `Head: ${hat.slug}` : 'Head (empty)';
+      head.title = hat ? `Head: ${hat.piece}` : 'Head (empty)';
     }
     if (torso) {
       const top = find(['tshirt', 'shirt', 'jacket', 'dress', 'bodysuit', 'gilet', 'vest', 'hoodie', 'sweatshirt', 'bodyupper']);
       torso.className = `mannequin-part mannequin-torso ${top ? 'has-item' : ''}`;
-      torso.title = top ? `Torso: ${top.slug}` : 'Torso (empty)';
+      torso.title = top ? `Torso: ${top.piece}` : 'Torso (empty)';
     }
     if (legs) {
       const bottom = find(['pants', 'shorts', 'skirt', 'dress', 'boots', 'shoes', 'sneakers', 'bodylower']);
       legs.className = `mannequin-part mannequin-legs ${bottom ? 'has-item' : ''}`;
-      legs.title = bottom ? `Legs: ${bottom.slug}` : 'Legs (empty)';
+      legs.title = bottom ? `Legs: ${bottom.piece}` : 'Legs (empty)';
     }
 
     const dummy = mannequin.querySelector('.mannequin-dummy');
     if (dummy) dummy.className = `mannequin-dummy gender-${store.gender}`;
 
     // Active state on gender buttons
-    const bm = root.querySelector('#mannequin-gender-male');
-    const bf = root.querySelector('#mannequin-gender-female');
+    const bm = root.querySelector('#mannequin-gender-male') as HTMLElement | null;
+    const bf = root.querySelector('#mannequin-gender-female') as HTMLElement | null;
     if (bm) { bm.className = `btn btn-secondary btn-sm ${store.gender === 'male' ? 'is-active' : ''}`; bm.setAttribute('aria-pressed', String(store.gender === 'male')); }
     if (bf) { bf.className = `btn btn-secondary btn-sm ${store.gender === 'female' ? 'is-active' : ''}`; bf.setAttribute('aria-pressed', String(store.gender === 'female')); }
   }
@@ -396,3 +395,6 @@ export function ClothingBrowser() {
     },
   };
 }
+
+// Local alias for ClothingPiece used in renderGrid (avoids importing the type).
+type ClothingPieceTypeForBrowser = { hash: string; slug: string; gender: 'unknown' | 'female' | 'male' };

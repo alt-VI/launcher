@@ -2,7 +2,7 @@
 // user's online outfit selection. Built on top of the character/multiplayer
 // system - clothing items are mapped to character outfit items (piece + variant).
 import { createStore } from './store';
-import { ipc } from './ipc';
+import { ipc } from '../utils/ipc';
 
 export interface ClothingGender {
   value: 'unknown' | 'female' | 'male';
@@ -47,7 +47,21 @@ export interface ClothingState {
   // UI filters
   searchQuery: string;
   filterGender: 'all' | 'male' | 'female' | 'unknown';
-  filterCategory: string; // piece-type slug or 'all'
+  filterCategory: string;
+
+  // Actions
+  loadDatabase(): Promise<void>;
+  setOutfit(outfit: OutfitItem[]): void;
+  addOutfitItem(item: OutfitItem): void;
+  removeOutfitItem(piece: string): void;
+  setGender(gender: 'male' | 'female'): void;
+  setSearchQuery(query: string): void;
+  setFilterGender(filter: 'all' | 'male' | 'female' | 'unknown'): void;
+  setFilterCategory(category: string): void;
+
+  // Derived
+  filteredPieces(): ClothingPiece[];
+  outfitPieces(): (ClothingPiece & { variant: string })[];
 }
 
 const initialState: ClothingState = {
@@ -62,9 +76,6 @@ const initialState: ClothingState = {
   searchQuery: '',
   filterGender: 'all',
   filterCategory: 'all',
-};
-
-export const useClothingStore = createStore<ClothingState>('clothing', initialState, {
   async loadDatabase(this: ClothingState) {
     this.loading = true;
     this.error = null;
@@ -85,13 +96,10 @@ export const useClothingStore = createStore<ClothingState>('clothing', initialSt
       this.loading = false;
     }
   },
-
   setOutfit(this: ClothingState, outfit: OutfitItem[]) {
     this.outfit = outfit;
   },
-
   addOutfitItem(this: ClothingState, item: OutfitItem) {
-    // Replace any existing item with the same piece (one variant per piece).
     const existing = this.outfit.findIndex((i) => i.piece === item.piece);
     if (existing >= 0) {
       this.outfit[existing] = item;
@@ -99,28 +107,21 @@ export const useClothingStore = createStore<ClothingState>('clothing', initialSt
       this.outfit.push(item);
     }
   },
-
   removeOutfitItem(this: ClothingState, piece: string) {
     this.outfit = this.outfit.filter((i) => i.piece !== piece);
   },
-
   setGender(this: ClothingState, gender: 'male' | 'female') {
     this.gender = gender;
   },
-
   setSearchQuery(this: ClothingState, query: string) {
     this.searchQuery = query;
   },
-
   setFilterGender(this: ClothingState, filter: 'all' | 'male' | 'female' | 'unknown') {
     this.filterGender = filter;
   },
-
   setFilterCategory(this: ClothingState, category: string) {
     this.filterCategory = category;
   },
-
-  // Derived: filtered list of pieces matching current filters.
   filteredPieces(this: ClothingState): ClothingPiece[] {
     let result = this.pieces;
     if (this.filterGender !== 'all') {
@@ -135,8 +136,6 @@ export const useClothingStore = createStore<ClothingState>('clothing', initialSt
     }
     return result;
   },
-
-  // Derived: pieces currently in the outfit, enriched with full piece data.
   outfitPieces(this: ClothingState): (ClothingPiece & { variant: string })[] {
     return this.outfit.map((item) => {
       const piece = this.pieces.find((p) => p.slug === item.piece);
@@ -145,5 +144,38 @@ export const useClothingStore = createStore<ClothingState>('clothing', initialSt
         variant: item.variant,
       };
     });
+  },
+};
+
+export const useClothingStore = createStore<ClothingState>('clothing', initialState, {
+  loadDatabase(this: ClothingState) {
+    return initialState.loadDatabase.call(this);
+  },
+  setOutfit(this: ClothingState, outfit: OutfitItem[]) {
+    initialState.setOutfit.call(this, outfit);
+  },
+  addOutfitItem(this: ClothingState, item: OutfitItem) {
+    initialState.addOutfitItem.call(this, item);
+  },
+  removeOutfitItem(this: ClothingState, piece: string) {
+    initialState.removeOutfitItem.call(this, piece);
+  },
+  setGender(this: ClothingState, gender: 'male' | 'female') {
+    initialState.setGender.call(this, gender);
+  },
+  setSearchQuery(this: ClothingState, query: string) {
+    initialState.setSearchQuery.call(this, query);
+  },
+  setFilterGender(this: ClothingState, filter: 'all' | 'male' | 'female' | 'unknown') {
+    initialState.setFilterGender.call(this, filter);
+  },
+  setFilterCategory(this: ClothingState, category: string) {
+    initialState.setFilterCategory.call(this, category);
+  },
+  filteredPieces(this: ClothingState): ClothingPiece[] {
+    return initialState.filteredPieces.call(this);
+  },
+  outfitPieces(this: ClothingState): (ClothingPiece & { variant: string })[] {
+    return initialState.outfitPieces.call(this);
   },
 });
