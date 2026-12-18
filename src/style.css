@@ -2691,6 +2691,56 @@ svg.animate-spin {
     color: var(--accent-primary);
 }
 
+.clothing-item-card.is-selected {
+    border-color: var(--accent-primary);
+    box-shadow: 0 0 0 1px var(--accent-muted);
+    background: color-mix(in srgb, var(--accent-primary) 8%, transparent);
+}
+
+.clothing-item-card .clothing-add-btn.is-added {
+    background: var(--success);
+    color: var(--bg-primary);
+    border-color: var(--success);
+}
+
+.clothing-item-card .clothing-add-btn.is-added:hover:not(:disabled) {
+    background: #2f9e5b;
+}
+
+.clothing-outfit-row .clothing-add-btn {
+    display: none;
+}
+
+.clothing-outfit-row .clothing-remove-btn:hover {
+    color: var(--error);
+}
+
+.btn.is-active {
+    background: var(--accent-primary);
+    color: var(--bg-primary);
+    border-color: var(--accent-primary);
+}
+
+.btn.is-active:hover {
+    background: var(--accent-hover);
+}
+
+.clothing-outfit-variant-input:focus {
+    outline: none;
+    border-color: var(--border-focus);
+    box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.clothing-outfit-variant-input::placeholder {
+    color: var(--text-disabled);
+}
+
+/* Empty state inside cards */
+.clothing-outfit-list .empty-state,
+.clothing-grid .empty-state {
+    padding: 40px 16px;
+}
+
 @media (max-width: 900px) {
     .clothing-split {
         grid-template-columns: 1fr;

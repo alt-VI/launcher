@@ -292,15 +292,23 @@ export function CharacterPage() {
 
     if (editorTab === 'clothing') {
       if (!clothingBrowser) {
-        clothingBrowser = ClothingBrowser();
+        const browser = ClothingBrowser();
+        clothingBrowser = browser.element;
+        // Clean up when the editor is re-rendered (tab switched away).
+        const origDestroy = browser.destroy.bind(browser);
+        editorContainer.addEventListener('_clothing_destroy', () => origDestroy());
       }
-      tabContent.appendChild(clothingBrowser);
+      tabContent.appendChild(clothingBrowser as HTMLElement);
     }
 
     tabsBar.querySelectorAll('.tab').forEach(tab => {
       tab.addEventListener('click', () => {
         const target = (tab as HTMLElement).dataset?.tab;
         if (target === 'items' || target === 'clothing') {
+          // Tear down the clothing browser when leaving the tab.
+          if (editorTab === 'clothing' && target !== 'clothing') {
+            editorContainer.dispatchEvent(new CustomEvent('_clothing_destroy'));
+          }
           editorTab = target;
           renderEditor();
         }
