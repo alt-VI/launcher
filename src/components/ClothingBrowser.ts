@@ -227,11 +227,12 @@ export function ClothingBrowser() {
   }
 
   function renderGrid() {
-    if (!grid) return;
-    grid.innerHTML = '';
+    const gridEl = grid;
+    if (!gridEl) return;
+    gridEl.innerHTML = '';
     const pieces = store.filteredPieces();
     if (pieces.length === 0) {
-      grid.appendChild(createElement('div', { class: 'empty-state' }, [
+      gridEl.appendChild(createElement('div', { class: 'empty-state' }, [
         createElement('p', { class: 'text-muted' }, 'No clothing items match your filters.'),
       ]));
       return;
@@ -268,16 +269,17 @@ export function ClothingBrowser() {
           store.addOutfitItem({ piece: piece.slug, variant: '0' });
         });
       }
-      grid.appendChild(card);
+      gridEl.appendChild(card);
     });
   }
 
   function renderOutfit() {
-    if (!outfitList) return;
-    outfitList.innerHTML = '';
-    const items = store.outfitPieces;
+    const outfitListEl = outfitList;
+    if (!outfitListEl) return;
+    outfitListEl.innerHTML = '';
+    const items = store.outfitPieces();
     if (items.length === 0) {
-      outfitList.appendChild(createElement('div', { class: 'text-muted text-sm text-center py-8' }, 'No items in your outfit yet.'));
+      outfitListEl.appendChild(createElement('div', { class: 'text-muted text-sm text-center py-8' }, 'No items in your outfit yet.'));
       return;
     }
     items.forEach((item) => {
@@ -311,7 +313,7 @@ export function ClothingBrowser() {
       row.querySelector('.clothing-remove-btn')?.addEventListener('click', () => {
         store.removeOutfitItem(item.slug);
       });
-      outfitList.appendChild(row);
+      outfitListEl.appendChild(row);
     });
   }
 
