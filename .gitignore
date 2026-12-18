@@ -1,0 +1,69 @@
+# Dependencies
+node_modules/
+target/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+*.exe
+*.msi
+*.dmg
+*.app
+*.deb
+*.rpm
+*.AppImage
+*.snap
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+*.log.*
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Tauri
+src-tauri/target/
+src-tauri/*.d
+src-tauri/Cargo.lock.bak
+
+# Vite
+dist-ssr/
+*.local
+
+# Test coverage
+coverage/
+.nyc_output/
+
+# Misc
+*.tgz
+.cache/
+.parcel-cache/
+.eslintcache
+.stylelintcache
+
+# VI:MP submodules (we copy them instead)
+vimp/
+
+# SixM source (we copy it)
+sixm/
+
+# VODKA source (we copy it)
+vodka/
+
+# Cargo
+Cargo.lock
