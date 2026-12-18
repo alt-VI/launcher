@@ -186,8 +186,8 @@ jobs:
                   key: ${{ runner.os }}-cargo-server-${{ hashFiles('vimp/vimp-core/server/Cargo.lock') }}
             
             - name: Build VI:MP server (release)
-              working-directory: vimp/vimp-core/server
-              run: cargo build --release --target x86_64-pc-windows-msvc
+              shell: pwsh
+              run: cd vimp/vimp-core/server; cargo build --release --target x86_64-pc-windows-msvc
             
             - name: Upload server exe
               uses: actions/upload-artifact@v4
