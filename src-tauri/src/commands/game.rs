@@ -458,17 +458,15 @@ fn parse_pipeline_progress(line: &str) -> Option<(u64, u64)> {
     // Look for "/NNN" patterns in the line.
     if let Some(idx) = line.find('/') {
         let start = line[..idx]
-            .rsplit_whitespace()
-            .next()
-            .and_then(|w| w.trim_end_matches(|c: char| !c.is_ascii_digit()))
-            .parse::<u64>()
-            .ok()?;
+            .split_whitespace()
+            .next_back()
+            .and_then(|w| w.trim_end_matches(|c: char| !c.is_ascii_digit()).parse::<u64>().ok())
+            ?;
         let end = line[idx + 1..]
             .split_whitespace()
             .next()
-            .and_then(|w| w.trim_start_matches(|c: char| !c.is_ascii_digit()))
-            .parse::<u64>()
-            .ok()?;
+            .and_then(|w| w.trim_start_matches(|c: char| !c.is_ascii_digit()).parse::<u64>().ok())
+            ?;
         if end > 0 {
             return Some((start, end));
         }
