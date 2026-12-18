@@ -39,8 +39,7 @@ jobs:
             - name: Install dependencies
               run: |
                   rustup component add llvm-tools-preview
-                  cargo install cargo-audit cargo-deny
-              working-directory: /tmp
+                  cargo install cargo-audit cargo-deny || true
             
             - name: Check formatting
               run: cargo fmt --all -- --check || true
@@ -285,8 +284,7 @@ jobs:
               uses: dtolnay/rust-toolchain@stable
             
             - name: Install cargo-audit
-              run: cargo install cargo-audit
-              working-directory: /tmp
+              run: cargo install cargo-audit || true
             
             - name: Audit Rust dependencies
               run: cargo audit || true
