@@ -11,6 +11,16 @@ interface LauncherSettings {
   close_to_tray: boolean;
   check_updates_on_start: boolean;
   release_channel: string;
+  /** First-run setup wizard completion flag (never auto-open once true). */
+  first_run_complete: boolean;
+  /** Build resource profile: `recommended` uses all detected CPU threads. */
+  build_profile: string;
+  /** Worker threads for shader preparation (0 = automatic). */
+  build_worker_threads: number;
+  /** Parallel jobs for local build scripts (0 = automatic all cores). */
+  build_parallel_jobs: number;
+  /** Memory budget in MiB for local build jobs (0 = automatic). */
+  build_memory_mb: number;
   /** Legacy third-party server families are blocked unless explicitly allowed. */
   allow_legacy_servers: boolean;
   vimp_username: string | null;
@@ -44,6 +54,11 @@ const defaultSettings: LauncherSettings = {
   close_to_tray: true,
   check_updates_on_start: true,
   release_channel: 'stable',
+  first_run_complete: false,
+  build_profile: 'recommended',
+  build_worker_threads: 0,
+  build_parallel_jobs: 0,
+  build_memory_mb: 0,
   allow_legacy_servers: false,
   vimp_username: null,
   character_name: null,

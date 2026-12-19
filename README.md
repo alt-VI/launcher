@@ -73,25 +73,38 @@ pnpm tauri dev
 
 ## Building
 
-### Development Build
+All build scripts default to using every logical CPU thread for Cargo jobs and
+release codegen, and use thin LTO for fast local release builds (override with
+`ALTVI_BUILD_JOBS`, `ALTVI_RELEASE_LTO`, or `ALTVI_RELEASE_OPT_LEVEL`).
+
+### Windows (PowerShell)
+```powershell
+# Full local build: frontend, VODKA, VI:MP, runtime bundle and servers
+pwsh -File scripts\build.ps1
+
+# GitHub Release package (Git Bash / WSL): launcher, portable zip, NSIS
+# setup .exe and dedicated server packed into one release-out/ zip + SHA-256
+bash scripts/build-release.sh
+```
+
+### Linux / cross-compile
 ```bash
+# Full local build + portable zip (uses mingw-w64 / cargo-xwin when targeting Windows)
+./build.sh
+
+# GitHub Release package (auto-selects cargo-xwin for MSVC launcher and
+# mingw-w64 for the dedicated server)
+./scripts/build-release.sh
+```
+
+### Manual / development
+```bash
+pnpm install
+pnpm build          # tsc --noEmit && vite build
 pnpm tauri build --debug
 ```
 
-### Release Build
-```bash
-# Build Rust workspace
-cargo build --workspace --release --all-features
-
-# Build frontend
-pnpm build
-
-# Build Tauri app
-pnpm tauri build
-
-# Build NSIS installer (requires NSIS 3)
-# makensis /DOUTPUT="installer" setup/SixM.nsi
-```
+Detailed pipeline and toolchain notes: [`docs/BUILD.md`](docs/BUILD.md).
 
 ## CI/CD
 

@@ -132,6 +132,7 @@ export const ipc = {
   saveSettings: (settings: any) => invoke<void>('save_settings', { settings }),
   resetSettings: () => invoke<void>('reset_settings'),
   selectGameDirectory: () => invoke<string | null>('select_game_directory'),
+  getSystemResources: () => invoke<any>('get_system_resources'),
   // Runtime, multiplayer client and server tools are bundled; there is no directory picker for them.
   getMasterlist: () => invoke<any>('get_masterlist'),
   joinMasterlistServer: (server: any, username?: string, character?: string, password?: string) =>

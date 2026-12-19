@@ -67,3 +67,11 @@ vodka/
 
 # Cargo
 Cargo.lock
+# Local build/packaging outputs
+build-out/
+build-out-windows/
+release-out/
+dist-linux/
+
+# Tauri generated schemas
+src-tauri/gen/schemas/

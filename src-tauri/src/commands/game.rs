@@ -321,8 +321,27 @@ pub async fn prepare_shaders(
     let mut cmd = AsyncCommand::new(&vodka_exe);
     cmd.arg("prepare-shaders")
         .arg(&game_dir)
-        .arg("--pipelines")
-        .env("LARP_DATA_DIR", &data_dir)
+        .arg("--pipelines");
+
+    // Honor the user's build-resource profile. "recommended" explicitly uses
+    // every detected CPU thread (VODKA caps pipeline workers at 24); "custom"
+    // uses the configured worker count when non-zero.
+    let configured_workers = settings.build_worker_threads as usize;
+    let worker_threads = if configured_workers > 0 {
+        Some(configured_workers.min(24).max(1))
+    } else if settings.build_profile == "recommended" {
+        std::thread::available_parallelism()
+            .ok()
+            .map(|n| n.get().clamp(1, 24))
+    } else {
+        None
+    };
+    if let Some(jobs) = worker_threads {
+        cmd.arg("--jobs").arg(jobs.to_string());
+        cmd.env("RAYON_NUM_THREADS", jobs.to_string());
+    }
+
+    cmd.env("LARP_DATA_DIR", &data_dir)
         .env("LARP_CACHE_DIR", &cache_dir);
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
@@ -979,11 +998,89 @@ fn runtime_definitions() -> Vec<(&'static str, &'static str, bool)> {
     ]
 }
 
+/// Actual files written by `get-runtimes.ps1` for each component. The script
+/// places files in sub-folders of the VODKA directory (`D3D12`, `dlss`, `fsr`,
+/// `xess`, `streamline`, `mfg`) or directly in the root for SDL3 - not in the
+/// legacy `runtimes/<slug>` layout that `get_runtimes_status` used to check.
+fn runtime_component_files(slug: &str) -> &'static [&'static str] {
+    match slug {
+        "d3d12" => &["d3d12core.dll", "d3d12sdklayers.dll"],
+        "dlss" => &[
+            "nvngx_dlss.dll",
+            "nvngx_dlssd.dll",
+            "nvngx_latewarp.dll",
+        ],
+        "fsr" => &[
+            "amd_fidelityfx_upscaler_dx12.dll",
+            "amd_fidelityfx_framegeneration_dx12.dll",
+            "amd_fidelityfx_loader_dx12.dll",
+        ],
+        "xess" => &["libxess.dll", "libxess_fg.dll", "libxell.dll"],
+        "streamline" => &[
+            "sl.interposer.dll",
+            "sl.common.dll",
+            "sl.dlss_g.dll",
+            "nvngx_dlssg.dll",
+        ],
+        "mfg-unlocker" => &["mfgUnlocker.dll"],
+        "sdl3" => &["sdl3.dll"],
+        _ => &[],
+    }
+}
+
+/// Index every file under the VODKA directory by lower-cased file name so
+/// detection works regardless of folder casing or the legacy
+/// `runtimes/<slug>` layout.
+fn build_runtime_file_index(
+    vodka_dir: &Path,
+) -> std::collections::HashMap<String, PathBuf> {
+    let mut index = std::collections::HashMap::new();
+    for entry in walkdir::WalkDir::new(vodka_dir)
+        .max_depth(5)
+        .into_iter()
+        .filter_map(|entry| entry.ok())
+    {
+        if !entry.file_type().is_file() {
+            continue;
+        }
+        let Some(name) = entry.file_name().to_str() else {
+            continue;
+        };
+        let parent = entry
+            .path()
+            .parent()
+            .unwrap_or(vodka_dir)
+            .to_path_buf();
+        index
+            .entry(name.to_ascii_lowercase())
+            .or_insert(parent);
+    }
+    index
+}
+
+fn locate_runtime_component(
+    index: &std::collections::HashMap<String, PathBuf>,
+    slug: &str,
+) -> Option<PathBuf> {
+    runtime_component_files(slug)
+        .iter()
+        .find_map(|file| index.get(&file.to_ascii_lowercase()).cloned())
+}
+
 #[tauri::command]
 pub async fn get_runtimes_status(
     state: State<'_, LauncherState>,
 ) -> Result<Vec<RuntimeStatus>, String> {
     let settings = state.settings.lock().unwrap().clone();
+
+    let vodka_path = crate::commands::runtime::resolve_vodka_dir(
+        settings.vodka_path.as_deref(),
+        settings.game_install_path.as_deref(),
+    );
+    let file_index = vodka_path
+        .as_deref()
+        .map(build_runtime_file_index)
+        .unwrap_or_default();
 
     let mut runtimes = Vec::new();
     for (name, slug, required) in runtime_definitions() {
@@ -995,18 +1092,13 @@ pub async fn get_runtimes_status(
             required,
         };
 
-        if let Some(vodka_path) = crate::commands::runtime::resolve_vodka_dir(
-            settings.vodka_path.as_deref(),
-            settings.game_install_path.as_deref(),
-        ) {
-            let runtime_dir = vodka_path.join("runtimes");
-            if runtime_dir.exists() {
-                let runtime_path = runtime_dir.join(slug);
-                if runtime_path.exists() {
-                    status.installed = true;
-                    if let Ok(version) = read_runtime_version(&runtime_path).await {
-                        status.version = Some(version);
-                    }
+        if let Some(vodka_dir) = vodka_path.as_deref() {
+            if let Some(found_dir) = locate_runtime_component(&file_index, slug) {
+                status.installed = true;
+                if let Ok(version) = read_runtime_version(&found_dir).await {
+                    status.version = Some(version);
+                } else if let Ok(version) = read_runtime_version(vodka_dir).await {
+                    status.version = Some(version);
                 }
             }
         }

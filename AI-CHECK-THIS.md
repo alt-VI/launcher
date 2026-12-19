@@ -1,1 +1,0 @@
-# This is the main git folder of repository https://github.com/alt-VI/launcher which is curently private, this will be the full launcher.

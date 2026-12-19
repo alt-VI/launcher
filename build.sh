@@ -4,24 +4,57 @@
 #
 # Builds the Tauri frontend + Rust backend and packages:
 #   - Portable zip (launcher binary + resources)
-#   - (Windows) Installer .exe (requires Windows build machine)
+#   - (Windows) Installer .exe (requires a Windows build machine)
 #   - (Windows) Server .exe (VI:MP server binary)
+#
+# All Cargo builds use the maximum available CPU resources by default:
+#   - CARGO_BUILD_JOBS = logical CPU count
+#   - release codegen-units = logical CPU count
+#   - thin LTO (much faster than fat LTO; override with ALTVI_RELEASE_LTO)
+#   - sccache automatically when installed
 #
 # Usage: ./build.sh [--target windows|linux] [--release]
 #
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-LAUNCHER_SRC="$SCRIPT_DIR/launcher-src"
+# This script lives at the repository root.
+LAUNCHER_SRC="$SCRIPT_DIR"
 TARGET="${1:-linux}"
 RELEASE="${2:-release}"
 BUILD_TYPE="release"
 
+source "$HOME/.cargo/env" 2>/dev/null || true
+
+# Make LLVM tools (llvm-ar, lld-link, clang-cl) available for cargo-xwin and
+# cross-compiling Clang-based dependencies.
+for llvm_bin in /usr/lib/llvm-*/bin /usr/local/opt/llvm/bin; do
+  if [[ -d "$llvm_bin" ]]; then
+    export PATH="$llvm_bin:$PATH"
+  fi
+done
+
+# ------------------------------------------------------------------
+# Maximum-resource build defaults
+# ------------------------------------------------------------------
+JOBS="${ALTVI_BUILD_JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
+export CARGO_BUILD_JOBS="$JOBS"
+export CARGO_PROFILE_RELEASE_CODEGEN_UNITS="$JOBS"
+export CARGO_PROFILE_RELEASE_LTO="${ALTVI_RELEASE_LTO:-thin}"
+export CARGO_PROFILE_RELEASE_OPT_LEVEL="${ALTVI_RELEASE_OPT_LEVEL:-3}"
+export CARGO_PROFILE_RELEASE_PANIC="${CARGO_PROFILE_RELEASE_PANIC:-abort}"
+export CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}"
+export UV_THREADPOOL_SIZE="$JOBS"
+if command -v sccache >/dev/null 2>&1; then
+  export RUSTC_WRAPPER="${RUSTC_WRAPPER:-sccache}"
+fi
+
 echo "=============================================="
 echo " alt-VI Launcher Build Script"
- echo " Target: $TARGET"
- echo " Mode:   $BUILD_TYPE"
- echo "=============================================="
+echo " Target: $TARGET"
+echo " Mode:   $BUILD_TYPE"
+echo " Jobs:   $JOBS (thin LTO, codegen-units=$JOBS)"
+echo "=============================================="
 
 # ------------------------------------------------------------------
 # Prerequisites check
@@ -30,8 +63,6 @@ echo "[1/6] Checking prerequisites..."
 command -v cargo >/dev/null 2>&1 || { echo "ERROR: cargo not found. Install Rust: https://rustup.rs/"; exit 1; }
 command -v pnpm >/dev/null 2>&1 || { echo "ERROR: pnpm not found. Install: corepack enable && corepack prepare pnpm@latest --activate"; exit 1; }
 command -v node >/dev/null 2>&1 || { echo "ERROR: node not found."; exit 1; }
-
-source "$HOME/.cargo/env" 2>/dev/null || true
 
 # ------------------------------------------------------------------
 # Install system dependencies (Linux)
@@ -59,7 +90,9 @@ fi
 # ------------------------------------------------------------------
 echo "[3/6] Building frontend (Vite + TypeScript)..."
 cd "$LAUNCHER_SRC"
-pnpm install --frozen-lockfile
+if [[ ! -d node_modules ]]; then
+  pnpm install --frozen-lockfile --prefer-offline
+fi
 pnpm run build   # tsc --noEmit && vite build
 echo "   Frontend output: $LAUNCHER_SRC/dist/"
 
@@ -72,13 +105,13 @@ if [[ "$TARGET" == "windows" ]]; then
   rustup target add x86_64-pc-windows-msvc 2>/dev/null || true
   echo "   NOTE: Full Windows MSI/NSIS packaging requires a Windows build machine."
   echo "         See CI workflow (.github/workflows/ci.yml) for Windows builds."
-  cargo build --release --target x86_64-pc-windows-msvc --features custom-protocol 2>/dev/null || \
-  cargo build --release --target x86_64-pc-windows-msvc || true
+  cargo build --release --target x86_64-pc-windows-msvc --features custom-protocol --jobs "$JOBS" 2>/dev/null || \
+  cargo build --release --target x86_64-pc-windows-msvc --jobs "$JOBS" || true
 else
-  cargo build --release --features custom-protocol
+  cargo build --release --features custom-protocol --jobs "$JOBS"
 fi
 
-echo "   Rust output: $LAUNCHER_SRC/src-tauri/target/release/"
+echo "   Rust output: $LAUNCHER_SRC/target/release/"
 
 # ------------------------------------------------------------------
 # VI:MP Server binary build
@@ -87,11 +120,11 @@ echo "[5/6] Building VI:MP server binary..."
 if [[ -d "$LAUNCHER_SRC/vimp/vimp-core/server" ]]; then
   cd "$LAUNCHER_SRC/vimp/vimp-core/server"
   if [[ "$TARGET" == "windows" ]]; then
-    cargo build --release --target x86_64-pc-windows-msvc || true
+    cargo build --release --target x86_64-pc-windows-msvc --jobs "$JOBS" || true
   else
-    cargo build --release || true
+    cargo build --release --jobs "$JOBS" || true
   fi
-  echo "   Server output: $LAUNCHER_SRC/vimp/vimp-core/server/target/release/"
+  echo "   Server output: $LAUNCHER_SRC/vimp/vimp-core/target/release/"
 else
   echo "   SKIP: vimp/vimp-core/server not found (clone https://github.com/VI-MP/VI-MP.git into vimp/)"
 fi
@@ -108,10 +141,10 @@ mkdir -p "$PORTABLE_DIR"
 
 # Copy launcher binary
 if [[ "$TARGET" == "linux" ]]; then
-  LAUNCHER_BIN="$LAUNCHER_SRC/src-tauri/target/release/alt-vi-launcher"
+  LAUNCHER_BIN="$LAUNCHER_SRC/target/release/alt-vi-launcher"
   [[ -f "$LAUNCHER_BIN" ]] && cp "$LAUNCHER_BIN" "$PORTABLE_DIR/"
 else
-  LAUNCHER_BIN="$LAUNCHER_SRC/src-tauri/target/release/x86_64-pc-windows-msvc/release/alt-vi-launcher.exe"
+  LAUNCHER_BIN="$LAUNCHER_SRC/target/x86_64-pc-windows-msvc/release/alt-vi-launcher.exe"
   [[ -f "$LAUNCHER_BIN" ]] && cp "$LAUNCHER_BIN" "$PORTABLE_DIR/"
 fi
 
@@ -119,13 +152,13 @@ fi
 cp -r "$LAUNCHER_SRC/dist" "$PORTABLE_DIR/" 2>/dev/null || true
 
 # Copy Tauri bundle resources
-if [[ -d "$LAUNCHER_SRC/src-tauri/target/release/bundle" ]]; then
-  cp -r "$LAUNCHER_SRC/src-tauri/target/release/bundle" "$PORTABLE_DIR/" 2>/dev/null || true
+if [[ -d "$LAUNCHER_SRC/target/release/bundle" ]]; then
+  cp -r "$LAUNCHER_SRC/target/release/bundle" "$PORTABLE_DIR/" 2>/dev/null || true
 fi
 
 # Copy VI:MP server binary if built
-if [[ -d "$LAUNCHER_SRC/vimp/vimp-core/server/target/release" ]]; then
-  cp "$LAUNCHER_SRC/vimp/vimp-core/server/target/release/"* "$PORTABLE_DIR/" 2>/dev/null || true
+if [[ -d "$LAUNCHER_SRC/vimp/vimp-core/target/release" ]]; then
+  cp "$LAUNCHER_SRC/vimp/vimp-core/target/release/"* "$PORTABLE_DIR/" 2>/dev/null || true
 fi
 
 # Create the zip

@@ -88,6 +88,20 @@ export function SettingsPage() {
         ]),
       ]),
 
+      createElement('div', { class: 'settings-section', id: 'build-resources-section' }, [
+        createElement('h2', { class: 'settings-section-title' }, 'Build & Performance'),
+        createElement('div', { class: 'card' }, [
+          createElement('div', { class: 'card-content' }, [
+            createElement('p', { class: 'text-muted mb-4' }, 'Control how much of your PC the launcher may use for shader preparation and local runtime builds. The recommended profile uses every available CPU thread.'),
+            createElement('div', { class: 'text-sm mb-4', id: 'build-resources-summary' }, 'Recommended: uses all detected CPU threads and parallel jobs (maximum resources).'),
+            createElement('button', { class: 'btn btn-primary', id: 'open-setup-wizard' }, [
+              createSVG('cpu', 'w-5 h-5', '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/>'),
+              'Open Setup Wizard',
+            ]),
+          ]),
+        ]),
+      ]),
+
       createElement('div', { class: 'settings-section', id: 'legacy-servers-section' }, [
         createElement('h2', { class: 'settings-section-title' }, 'Server Safety'),
         createElement('div', { class: 'card' }, [
@@ -689,6 +703,10 @@ export function SettingsPage() {
   page.querySelector('#allow-legacy-servers')?.addEventListener('change', (e) => {
     settingsStore.updateSetting('allow_legacy_servers', (e.target as HTMLInputElement).checked);
   });
+
+  page.querySelector('#open-setup-wizard')?.addEventListener('click', () => {
+    window.dispatchEvent(new CustomEvent('open-first-run-setup'));
+  });
   
   // Game paths
   page.querySelector('#detect-game')?.addEventListener('click', async () => {
@@ -991,6 +1009,18 @@ export function SettingsPage() {
     (page.querySelector('#close-to-tray') as HTMLInputElement).checked = settings.close_to_tray;
     (page.querySelector('#auto-update') as HTMLInputElement).checked = settings.auto_update;
     (page.querySelector('#allow-legacy-servers') as HTMLInputElement).checked = !!settings.allow_legacy_servers;
+
+    const buildSummary = page.querySelector('#build-resources-summary');
+    if (buildSummary) {
+      if (settings.build_profile === 'custom') {
+        const workers = settings.build_worker_threads > 0 ? `${settings.build_worker_threads} shader workers` : 'Auto shader workers';
+        const jobs = settings.build_parallel_jobs > 0 ? `${settings.build_parallel_jobs} parallel jobs` : 'Auto parallel jobs';
+        const memory = settings.build_memory_mb > 0 ? `${settings.build_memory_mb} MiB memory budget` : 'Auto memory budget';
+        buildSummary.textContent = `Custom: ${workers}, ${jobs}, ${memory}.`;
+      } else {
+        buildSummary.textContent = 'Recommended: uses all detected CPU threads and parallel jobs (maximum resources).';
+      }
+    }
     
     (page.querySelector('#vimp-username') as HTMLInputElement).value = settings.vimp_username || '';
     const characterInput = page.querySelector('#settings-character-name') as HTMLInputElement | null;

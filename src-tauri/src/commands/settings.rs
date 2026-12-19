@@ -98,3 +98,28 @@ pub async fn select_game_directory(app: AppHandle) -> Result<Option<String>, Str
 // Re-exported types for other command modules
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct SettingsPatch(pub serde_json::Value);
+
+/// Detected host build resources shown in the first-run setup wizard and
+/// Settings > Build & Performance.
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct SystemResources {
+    /// Logical CPU threads available on this machine.
+    pub cpu_threads: u32,
+    /// Recommended parallel job count for local build scripts.
+    pub recommended_jobs: u32,
+    /// Recommended shader-preparation worker count (VODKA caps pipelines at 24).
+    pub recommended_worker_threads: u32,
+}
+
+#[tauri::command]
+pub async fn get_system_resources() -> Result<SystemResources, String> {
+    let cpu = std::thread::available_parallelism()
+        .map(|n| n.get() as u32)
+        .unwrap_or(4)
+        .max(1);
+    Ok(SystemResources {
+        cpu_threads: cpu,
+        recommended_jobs: cpu,
+        recommended_worker_threads: cpu.min(24),
+    })
+}

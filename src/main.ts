@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { createApp } from './app';
+import { initFirstRunSetup } from './components/FirstRunModal';
 import { setupIpc } from './utils/ipc';
 import { useSettingsStore } from './stores/settings';
 import { useGameStore } from './stores/game';
@@ -70,6 +71,10 @@ setupIpc();
 // Create and mount the app
 const app = createApp();
 app.mount('#app');
+
+// Show the first-run setup wizard once (never automatically again after it is
+// completed or skipped; it can be reopened from Settings).
+initFirstRunSetup();
 
 // Handle notification close events
 window.addEventListener('notification-close', ((e: CustomEvent) => {

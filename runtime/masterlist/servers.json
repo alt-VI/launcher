@@ -1,1 +1,22 @@
-{}
+{
+  "schemaVersion": 1,
+  "name": "alt-VI Masterlist",
+  "updated": "2026-12-18T00:00:00Z",
+  "servers": [
+    {
+      "id": "alt-vi-local",
+      "name": "alt:VI Local Server",
+      "host": "127.0.0.1",
+      "port": 7788,
+      "description": "Default local alt:VI dedicated server (localhost:7788).",
+      "gamemode": "freeroam",
+      "map": "Vice City",
+      "maxPlayers": 32,
+      "passworded": false,
+      "region": "Local",
+      "tags": ["official", "local", "freeroam"],
+      "featured": true,
+      "backend": "alt-vi"
+    }
+  ]
+}

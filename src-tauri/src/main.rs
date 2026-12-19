@@ -37,7 +37,7 @@ use commands::vimp::{
     create_vimp_server_config, start_vimp_server, ServerStore,
 };
 use commands::settings::{
-    get_settings, save_settings, reset_settings, select_game_directory,
+    get_settings, save_settings, reset_settings, select_game_directory, get_system_resources,
 };
 use commands::updater::{check_updates, install_update, get_current_version};
 use commands::utils::{
@@ -99,6 +99,20 @@ pub struct LauncherSettings {
     pub vimp_voice_input_device: Option<String>,
     pub vimp_voice_output_device: Option<String>,
     pub release_channel: String,
+    /// Whether the first-run setup wizard has been completed or skipped.
+    /// Once true the wizard is never opened automatically again; it stays
+    /// available from Settings.
+    pub first_run_complete: bool,
+    /// Resource profile used for shader preparation and local builds:
+    /// `recommended` uses every detected CPU thread; `custom` uses the
+    /// explicit values below.
+    pub build_profile: String,
+    /// Worker thread count for shader preparation (0 = automatic).
+    pub build_worker_threads: u32,
+    /// Parallel job count for local build scripts (0 = automatic all cores).
+    pub build_parallel_jobs: u32,
+    /// Memory budget in MiB for local build jobs (0 = automatic).
+    pub build_memory_mb: u32,
     /// Legacy third-party multiplayer backends are blocked by default. Users
     /// may opt in from Settings; alt-VI servers are always allowed.
     pub allow_legacy_servers: bool,
@@ -124,6 +138,11 @@ impl Default for LauncherSettings {
             vimp_voice_input_device: None,
             vimp_voice_output_device: None,
             release_channel: "stable".to_string(),
+            first_run_complete: false,
+            build_profile: "recommended".to_string(),
+            build_worker_threads: 0,
+            build_parallel_jobs: 0,
+            build_memory_mb: 0,
             allow_legacy_servers: false,
             graphics: commands::game::GraphicsSettings::default(),
         }
@@ -195,6 +214,7 @@ fn main() {
             save_settings,
             reset_settings,
             select_game_directory,
+            get_system_resources,
             // Updater commands
             check_updates,
             install_update,

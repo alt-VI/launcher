@@ -150,7 +150,7 @@ export function PlayPage() {
         ]),
       ]),
       createElement('div', { class: 'flow-step-body' }, [
-        createElement('div', { class: 'form-row' }, [
+        createElement('div', { class: 'play-identity-grid' }, [
           createElement('div', { class: 'form-group' }, [
             createElement('label', { class: 'form-label', for: 'mp-username' }, 'Player Name'),
             createElement('input', {
@@ -159,21 +159,22 @@ export function PlayPage() {
             }),
           ]),
           createElement('div', { class: 'form-group' }, [
-            createElement('div', { class: 'form-label-row' }, [
-              createElement('label', { class: 'form-label', for: 'mp-character' }, 'Online Character'),
+            createElement('label', { class: 'form-label', for: 'mp-character' }, 'Online Character'),
+            createElement('div', { class: 'character-input-row' }, [
+              createElement('input', {
+                type: 'text', class: 'form-input', id: 'mp-character', placeholder: 'Character name',
+                value: initialCharacter, autocomplete: 'off',
+              }),
               createElement('button', {
                 type: 'button',
-                class: 'link-btn',
+                class: 'btn btn-secondary btn-sm',
                 id: 'customize-character-btn',
+                title: 'Customize Character',
               }, 'Customize Character'),
             ]),
-            createElement('input', {
-              type: 'text', class: 'form-input', id: 'mp-character', placeholder: 'Character name',
-              value: initialCharacter, autocomplete: 'off',
-            }),
           ]),
         ]),
-        createElement('div', { class: 'flow-actions' }, [launchBtn, mpBtn]),
+        createElement('div', { class: 'play-action-grid' }, [launchBtn, mpBtn]),
         createElement('div', { class: 'flow-status', id: 'play-status' }, 'Checking runtime...'),
       ]),
     ]),
