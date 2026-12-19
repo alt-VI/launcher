@@ -1940,6 +1940,118 @@ svg.animate-spin {
     }
 }
 
+/* Play button split with warmup submenu */
+.play-split {
+    display: flex;
+    align-items: center;
+    position: relative;
+}
+.play-main-btn {
+    flex: 1;
+    min-width: 0;
+}
+.play-menu-toggle {
+    width: 44px;
+    min-width: 44px;
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+    border-left: 1px solid var(--border-secondary);
+}
+.play-menu {
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+    right: 0;
+    margin-bottom: 8px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-xl);
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+.play-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 12px 16px;
+    text-align: left;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid var(--border-primary);
+    color: var(--text-primary);
+    font-size: 13px;
+    cursor: pointer;
+    transition: background var(--transition-fast);
+}
+.play-menu-item:last-child {
+    border-bottom: none;
+}
+.play-menu-item:hover {
+    background: var(--bg-hover);
+}
+.play-menu-item:focus {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: -2px;
+}
+.play-menu-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.3;
+}
+.play-menu-title {
+    font-weight: 600;
+    color: var(--text-primary);
+}
+.play-menu-desc {
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+/* Ensure flow steps hidden logic works smoothly */
+.flow-card.hidden {
+    display: none;
+}
+
+/* Runtimes page: add clothing cache status row */
+.runtime-cache-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+    margin-top: 16px;
+    padding: 16px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-lg);
+}
+.runtime-cache-row .cache-metric {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.runtime-cache-row .cache-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-muted);
+}
+.runtime-cache-row .cache-value {
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+/* Progress bar improvements */
+.flow-progress.is-complete .flow-progress-fill {
+    background: linear-gradient(90deg, var(--success), var(--success-muted));
+}
+.flow-progress.is-error .flow-progress-fill {
+    background: linear-gradient(90deg, var(--error), var(--error-muted));
+}
+
+
 .flow-btn {
     display: inline-flex;
     align-items: center;

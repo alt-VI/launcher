@@ -1093,27 +1093,85 @@ export function SettingsPage() {
           createElement('td', { colspan: '4', class: 'text-center text-muted py-8' }, 'No runtimes available'),
         ]);
         tbody.appendChild(row);
-        return;
+      } else {
+        runtimes.forEach((rt: any) => {
+          const slug = rt.slug || String(rt.name || '').toLowerCase().replace(/\s+/g, '-');
+          const row = createElement('tr', {}, [
+            createElement('td', {}, rt.name),
+            createElement('td', {}, [
+              createElement('span', { class: `status ${rt.installed ? 'online' : 'offline'}` }, 
+                rt.installed ? 'Installed' : 'Not Installed'),
+            ]),
+            createElement('td', {}, rt.version || 'Unknown'),
+            createElement('td', {}, rt.required || !rt.installed ? 
+              createElement('button', { 
+                class: 'btn btn-primary btn-sm', 
+                'data-action': 'install',
+                'data-runtime': slug,
+                'data-runtime-name': rt.name,
+              }, rt.installed ? 'Reinstall' : 'Install') : ''),
+          ]);
+          tbody.appendChild(row);
+        });
       }
-      runtimes.forEach((rt: any) => {
-        const slug = rt.slug || String(rt.name || '').toLowerCase().replace(/\s+/g, '-');
-        const row = createElement('tr', {}, [
-          createElement('td', {}, rt.name),
-          createElement('td', {}, [
-            createElement('span', { class: `status ${rt.installed ? 'online' : 'offline'}` }, 
-              rt.installed ? 'Installed' : 'Not Installed'),
+      // Load shader cache status
+      try {
+        const shaderCache = await window.__TAURI__.invoke('get_shader_cache_status');
+        const row = createElement('tr', { class: 'runtime-cache-row', style: 'td { border-top: 2px solid var(--border-secondary); }' }, [
+          createElement('td', { colspan: '4', style: 'padding: 0;' }, [
+            createElement('div', { class: 'runtime-cache-row' }, [
+              createElement('div', { class: 'cache-metric' }, [
+                createElement('div', { class: 'cache-label' }, 'Shader Cache'),
+                createElement('div', { class: 'cache-value' }, shaderCache.ready ? 'Warmed' : 'Not Prepared'),
+              ]),
+              createElement('div', { class: 'cache-metric' }, [
+                createElement('div', { class: 'cache-label' }, 'Cached Entries'),
+                createElement('div', { class: 'cache-value' }, String(shaderCache.entries || 0)),
+              ]),
+              createElement('div', { class: 'cache-metric' }, [
+                createElement('div', { class: 'cache-label' }, 'Cache Path'),
+                createElement('div', { class: 'cache-value text-xs font-mono text-muted' }, shaderCache.cache_path || ''),
+              ]),
+              createElement('div', { class: 'cache-metric' }, [
+                createElement('div', { class: 'cache-label' }, 'Last Prepared'),
+                createElement('div', { class: 'cache-value text-xs' }, shaderCache.prepared_at ? new Date(shaderCache.prepared_at).toLocaleString() : 'Never'),
+              ]),
+            ]),
           ]),
-          createElement('td', {}, rt.version || 'Unknown'),
-          createElement('td', {}, rt.required || !rt.installed ? 
-            createElement('button', { 
-              class: 'btn btn-primary btn-sm', 
-              'data-action': 'install',
-              'data-runtime': slug,
-              'data-runtime-name': rt.name,
-            }, rt.installed ? 'Reinstall' : 'Install') : ''),
         ]);
         tbody.appendChild(row);
-      });
+      } catch (e) {
+        console.error('Failed to load shader cache status:', e);
+      }
+      // Load clothing preview cache status
+      try {
+        const clothingCache = await window.__TAURI__.invoke('get_clothing_cache_status');
+        const row = createElement('tr', { class: 'runtime-cache-row', style: 'td { border-top: 2px solid var(--border-secondary); }' }, [
+          createElement('td', { colspan: '4', style: 'padding: 0;' }, [
+            createElement('div', { class: 'runtime-cache-row' }, [
+              createElement('div', { class: 'cache-metric' }, [
+                createElement('div', { class: 'cache-label' }, 'Clothing Preview Cache'),
+                createElement('div', { class: 'cache-value' }, `${clothingCache.entries || 0} entries`),
+              ]),
+              createElement('div', { class: 'cache-metric' }, [
+                createElement('div', { class: 'cache-label' }, 'Compressed Size'),
+                createElement('div', { class: 'cache-value' }, `${Math.round((clothingCache.total_compressed_bytes || 0) / 1024)} KiB`),
+              ]),
+              createElement('div', { class: 'cache-metric' }, [
+                createElement('div', { class: 'cache-label' }, 'Cache Path'),
+                createElement('div', { class: 'cache-value text-xs font-mono text-muted' }, clothingCache.path || ''),
+              ]),
+              createElement('div', { class: 'cache-metric' }, [
+                createElement('div', { class: 'cache-label' }, 'Game Files'),
+                createElement('div', { class: 'cache-value' }, clothingCache.game_files_read_only ? 'Read-only (never modified)' : 'Modified ⚠️'),
+              ]),
+            ]),
+          ]),
+        ]);
+        tbody.appendChild(row);
+      } catch (e) {
+        console.error('Failed to load clothing cache status:', e);
+      }
     } catch (e: any) {
       console.error('Failed to load runtimes:', e);
       tbody.innerHTML = '';

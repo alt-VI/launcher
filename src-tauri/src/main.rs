@@ -25,7 +25,7 @@ use commands::game::{
     get_game_status, detect_game_installation, detect_vodka_installation, launch_game,
     prepare_game_profile, get_graphics_settings, set_graphics_settings, get_runtimes_status,
     install_runtime, verify_vodka_installation, verify_installation, apply_graphics_preset,
-    reset_graphics_settings, run_get_runtimes, prepare_shaders,
+    reset_graphics_settings, run_get_runtimes, prepare_shaders, get_shader_cache_status,
 };
 use commands::masterlist::{
     get_masterlist, refresh_masterlist, join_masterlist_server, get_runtime_layout,
@@ -59,7 +59,7 @@ use commands::characters::{
 use commands::clothing::{
     get_clothing_database, get_clothing_piece, get_clothing_piece_by_hash,
     list_clothing_pieces, list_clothing_categories, list_clothing_piece_types,
-    validate_clothing_item,
+    validate_clothing_item, get_clothing_cache_status, prepare_clothing_outfit_cache,
 };
 
 #[derive(Default)]
@@ -189,6 +189,7 @@ fn main() {
             reset_graphics_settings,
             run_get_runtimes,
             prepare_shaders,
+            get_shader_cache_status,
             // alt:VI masterlist commands (server browser)
             get_masterlist,
             refresh_masterlist,
@@ -255,6 +256,8 @@ fn main() {
             list_clothing_categories,
             list_clothing_piece_types,
             validate_clothing_item,
+            get_clothing_cache_status,
+            prepare_clothing_outfit_cache,
             // Mod commands
             get_installed_mods,
             open_mods_folder,

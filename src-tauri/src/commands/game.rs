@@ -31,6 +31,25 @@ pub struct GameStatus {
     pub sixm_path: Option<String>,
     pub running: bool,
     pub pid: Option<u32>,
+    /// True when every runtime component (D3D12, DLSS, FSR, XeSS, Streamline,
+    /// MFG-Unlocker, SDL3) has been downloaded and detected.
+    pub runtimes_ready: bool,
+    /// True when the gameplay shader cache has been prepared (or populated).
+    pub shaders_ready: bool,
+    /// Number of cached shader files detected under the shader cache folder.
+    pub shader_cache_entries: u64,
+    /// Launcher-owned shader cache directory.
+    pub shader_cache_path: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct ShaderCacheStatus {
+    pub ready: bool,
+    pub entries: u64,
+    pub cache_path: String,
+    pub prepared_at: Option<String>,
+    pub prepared_total: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -448,6 +467,10 @@ pub async fn prepare_shaders(
         },
     );
 
+    if success {
+        write_shader_prepare_marker(&cache_dir, true, total);
+    }
+
     let combined = if !stderr.is_empty() {
         format!("{}\n\nSTDERR:\n{}", stdout, stderr)
     } else {
@@ -529,6 +552,8 @@ async fn build_game_status(settings: &LauncherSettings) -> GameStatus {
     let vimp_bundle = crate::commands::runtime::resolve_vimp_bundle();
     let sixm_exe = crate::commands::runtime::resolve_sixm_exe();
 
+    let runtimes_ready = runtimes_all_installed(vodka_path.as_deref());
+    let shader_cache = shader_cache_status_at(&profile_cache_dir());
     let mut status = GameStatus {
         installed: game_path.is_some(),
         path: game_path.as_ref().map(|p| p.to_string_lossy().to_string()),
@@ -548,6 +573,10 @@ async fn build_game_status(settings: &LauncherSettings) -> GameStatus {
             .or_else(|| sixm_exe.as_ref().map(|p| p.to_string_lossy().to_string())),
         running: false,
         pid: None,
+        runtimes_ready,
+        shaders_ready: shader_cache.ready,
+        shader_cache_entries: shader_cache.entries,
+        shader_cache_path: Some(shader_cache.cache_path),
     };
 
     if let Some(ref path) = game_path {
@@ -1067,6 +1096,32 @@ fn locate_runtime_component(
         .find_map(|file| index.get(&file.to_ascii_lowercase()).cloned())
 }
 
+/// Evaluate runtime component installation from the filesystem without async
+/// version probing. Used by both the Runtimes settings page and the Play page
+/// preflight/readiness state.
+fn runtime_installation_status(
+    vodka_path: Option<&Path>,
+) -> Vec<(String, String, bool, bool)> {
+    let file_index = vodka_path
+        .map(build_runtime_file_index)
+        .unwrap_or_default();
+    runtime_definitions()
+        .into_iter()
+        .map(|(name, slug, required)| {
+            let installed = vodka_path.is_some()
+                && locate_runtime_component(&file_index, slug).is_some();
+            (name.to_string(), slug.to_string(), required, installed)
+        })
+        .collect()
+}
+
+/// True when every runtime component (not just the required D3D12 one) is
+/// present on disk.
+pub fn runtimes_all_installed(vodka_path: Option<&Path>) -> bool {
+    let statuses = runtime_installation_status(vodka_path);
+    !statuses.is_empty() && statuses.iter().all(|(_, _, _, installed)| *installed)
+}
+
 #[tauri::command]
 pub async fn get_runtimes_status(
     state: State<'_, LauncherState>,
@@ -1083,22 +1138,23 @@ pub async fn get_runtimes_status(
         .unwrap_or_default();
 
     let mut runtimes = Vec::new();
-    for (name, slug, required) in runtime_definitions() {
+    for (name, slug, required, installed) in runtime_installation_status(vodka_path.as_deref()) {
         let mut status = RuntimeStatus {
-            name: name.to_string(),
-            slug: slug.to_string(),
-            installed: false,
+            name,
+            slug,
+            installed,
             version: None,
             required,
         };
 
-        if let Some(vodka_dir) = vodka_path.as_deref() {
-            if let Some(found_dir) = locate_runtime_component(&file_index, slug) {
-                status.installed = true;
-                if let Ok(version) = read_runtime_version(&found_dir).await {
-                    status.version = Some(version);
-                } else if let Ok(version) = read_runtime_version(vodka_dir).await {
-                    status.version = Some(version);
+        if installed {
+            if let Some(vodka_dir) = vodka_path.as_deref() {
+                if let Some(found_dir) = locate_runtime_component(&file_index, &status.slug) {
+                    if let Ok(version) = read_runtime_version(&found_dir).await {
+                        status.version = Some(version);
+                    } else if let Ok(version) = read_runtime_version(vodka_dir).await {
+                        status.version = Some(version);
+                    }
                 }
             }
         }
@@ -1106,6 +1162,88 @@ pub async fn get_runtimes_status(
     }
 
     Ok(runtimes)
+}
+
+fn profile_cache_dir() -> PathBuf {
+    dirs::data_local_dir()
+        .unwrap_or_default()
+        .join("alt-vi")
+        .join("profiles")
+        .join("default")
+        .join("cache")
+}
+
+fn shader_prepare_marker(cache_dir: &Path) -> PathBuf {
+    cache_dir.join("shaders-prepared.json")
+}
+
+fn count_shader_cache_entries(cache_dir: &Path) -> u64 {
+    let shaders = cache_dir.join("shaders");
+    if !shaders.is_dir() {
+        return 0;
+    }
+    walkdir::WalkDir::new(&shaders)
+        .max_depth(2)
+        .into_iter()
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.file_type().is_file())
+        .count() as u64
+}
+
+/// Determine whether shader preparation is complete. A successful
+/// `prepare-shaders` run writes `shaders-prepared.json`; as a fallback, an
+/// already-populated cache with translated shader entries also counts as ready.
+pub fn shader_cache_status_at(cache_dir: &Path) -> ShaderCacheStatus {
+    let entries = count_shader_cache_entries(cache_dir);
+    let marker = shader_prepare_marker(cache_dir);
+    let mut prepared_at = None;
+    let mut prepared_total = None;
+    let mut marker_ok = false;
+    if let Ok(content) = std::fs::read_to_string(&marker) {
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&content) {
+            marker_ok = value.get("success").and_then(|v| v.as_bool()).unwrap_or(false);
+            prepared_at = value
+                .get("prepared_at")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
+            prepared_total = value.get("total").and_then(|v| v.as_u64());
+        }
+    }
+    let ready = (marker_ok || entries > 0) && cache_dir.is_dir();
+    ShaderCacheStatus {
+        ready,
+        entries,
+        cache_path: cache_dir.to_string_lossy().to_string(),
+        prepared_at,
+        prepared_total,
+    }
+}
+
+/// True when the default profile's shader cache has been prepared/populated.
+pub fn shader_cache_ready() -> bool {
+    shader_cache_status_at(&profile_cache_dir()).ready
+}
+
+#[tauri::command]
+pub async fn get_shader_cache_status() -> Result<ShaderCacheStatus, String> {
+    Ok(shader_cache_status_at(&profile_cache_dir()))
+}
+
+fn write_shader_prepare_marker(cache_dir: &Path, success: bool, total: u64) {
+    if !success {
+        return;
+    }
+    let _ = std::fs::create_dir_all(cache_dir);
+    let marker = shader_prepare_marker(cache_dir);
+    let payload = serde_json::json!({
+        "success": true,
+        "prepared_at": chrono::Utc::now().to_rfc3339(),
+        "total": total,
+    });
+    let tmp = cache_dir.join("shaders-prepared.json.tmp");
+    if std::fs::write(&tmp, payload.to_string()).is_ok() {
+        let _ = std::fs::rename(&tmp, &marker);
+    }
 }
 
 #[tauri::command]

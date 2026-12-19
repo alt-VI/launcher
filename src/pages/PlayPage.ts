@@ -62,9 +62,9 @@ export function PlayPage() {
     createElement('span', {}, 'Get Runtimes'),
   ]);
   page.appendChild(
-    createElement('div', { class: 'card flow-card', id: 'step-get-runtimes' }, [
+    createElement('div', { class: 'card flow-card', id: 'step-get-runtimes-card' }, [
       createElement('div', { class: 'flow-step-head' }, [
-        createElement('div', { class: 'flow-step-num' }, '1'),
+        createElement('div', { class: 'flow-step-num', id: 'step-get-runtimes-num' }, '1'),
         createElement('div', {}, [
           createElement('h2', { class: 'card-title' }, 'Get Runtimes'),
           createElement('div', { class: 'text-sm text-muted' }, 'Downloads and verifies the runtime components (D3D12, DLSS, FSR, XeSS, Streamline, MFG, SDL3).'),
@@ -114,9 +114,9 @@ export function PlayPage() {
     createElement('span', {}, 'Prepare Shaders'),
   ]);
   page.appendChild(
-    createElement('div', { class: 'card flow-card', id: 'step-prepare-shaders' }, [
+    createElement('div', { class: 'card flow-card', id: 'step-prepare-shaders-card' }, [
       createElement('div', { class: 'flow-step-head' }, [
-        createElement('div', { class: 'flow-step-num' }, '2'),
+        createElement('div', { class: 'flow-step-num', id: 'step-prepare-shaders-num' }, '2'),
         createElement('div', {}, [
           createElement('h2', { class: 'card-title' }, 'Prepare Shaders'),
           createElement('div', { class: 'text-sm text-muted' }, 'Compiles and warms the gameplay shader cache through the bundled alt:VI runtime.'),
@@ -132,18 +132,75 @@ export function PlayPage() {
   );
 
   // ---------------- Step 3: Play / Multiplayer ----------------
-  const launchBtn = createElement('button', { class: 'btn btn-primary btn-lg flow-btn', id: 'launch-btn' }, [
+  const launchBtn = createElement('button', { class: 'btn btn-primary btn-lg flow-btn play-main-btn', id: 'launch-btn' }, [
     createSVG('play', 'w-5 h-5', '<polygon points="5 3 19 12 5 21 5 3"/>'),
     createElement('span', { id: 'launch-btn-label' }, 'Play Singleplayer'),
   ]);
+  const playMenuToggle = createElement('button', {
+    type: 'button',
+    class: 'btn btn-primary btn-lg play-menu-toggle',
+    id: 'play-menu-toggle',
+    'aria-haspopup': 'menu',
+    'aria-expanded': 'false',
+    'aria-label': 'More launch options',
+    title: 'More launch options',
+  }, [
+    createSVG('chevron-up', 'w-4 h-4', '<polyline points="18 15 12 9 6 15"/>'),
+  ]);
+  const playNowMenuItem = createElement('button', {
+    type: 'button', class: 'play-menu-item', id: 'play-now-menu-btn', role: 'menuitem',
+  }, [
+    createSVG('play', 'w-5 h-5', '<polygon points="5 3 19 12 5 21 5 3"/>'),
+    createElement('div', { class: 'play-menu-text' }, [
+      createElement('span', { class: 'play-menu-title' }, 'Play now'),
+      createElement('span', { class: 'play-menu-desc' }, 'Start immediately with the existing shader cache.'),
+    ]),
+  ]);
+  const warmupPlayMenuItem = createElement('button', {
+    type: 'button', class: 'play-menu-item', id: 'warmup-play-btn', role: 'menuitem',
+  }, [
+    createSVG('cpu', 'w-5 h-5', '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/>'),
+    createElement('div', { class: 'play-menu-text' }, [
+      createElement('span', { class: 'play-menu-title' }, 'Warmup shader cache & Play'),
+      createElement('span', { class: 'play-menu-desc' }, 'Takes longer to start but is smoother once the game is running.'),
+    ]),
+  ]);
+  const playMenu = createElement('div', {
+    class: 'play-menu hidden',
+    id: 'play-menu',
+    role: 'menu',
+    'aria-label': 'Play options',
+  }, [playNowMenuItem, warmupPlayMenuItem]);
+  const playSplit = createElement('div', { class: 'play-split', id: 'play-split' }, [
+    launchBtn,
+    playMenuToggle,
+    playMenu,
+  ]);
+
+  const playWarmupFill = createElement('div', { class: 'flow-progress-fill', id: 'play-warmup-progress-bar' });
+  const playWarmupPercent = createElement('span', { class: 'flow-progress-percent', id: 'play-warmup-progress-percent' }, '0%');
+  const playWarmupMessage = createElement('span', { class: 'flow-progress-message', id: 'play-warmup-progress-message' }, '');
+  const playWarmupProgress = createElement('div', {
+    class: 'flow-progress hidden',
+    id: 'play-warmup-progress',
+    role: 'progressbar',
+    'aria-valuemin': '0',
+    'aria-valuemax': '100',
+    'aria-valuenow': '0',
+    'aria-label': 'Shader warmup and launch progress',
+  }, [
+    createElement('div', { class: 'flow-progress-track' }, [playWarmupFill]),
+    createElement('div', { class: 'flow-progress-meta' }, [playWarmupMessage, playWarmupPercent]),
+  ]);
+
   const mpBtn = createElement('button', { class: 'btn btn-secondary btn-lg flow-btn', id: 'open-multiplayer-btn' }, [
     createSVG('globe', 'w-5 h-5', '<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>'),
     createElement('span', {}, 'Multiplayer'),
   ]);
   page.appendChild(
-    createElement('div', { class: 'card flow-card', id: 'step-play' }, [
+    createElement('div', { class: 'card flow-card', id: 'step-play-card' }, [
       createElement('div', { class: 'flow-step-head' }, [
-        createElement('div', { class: 'flow-step-num' }, '3'),
+        createElement('div', { class: 'flow-step-num', id: 'step-play-num' }, '3'),
         createElement('div', {}, [
           createElement('h2', { class: 'card-title' }, 'Play / Multiplayer'),
           createElement('div', { class: 'text-sm text-muted' }, 'Launch GTA VI singleplayer, or open the alt:VI server browser and auto-connect.'),
@@ -174,7 +231,8 @@ export function PlayPage() {
             ]),
           ]),
         ]),
-        createElement('div', { class: 'play-action-grid' }, [launchBtn, mpBtn]),
+        createElement('div', { class: 'play-action-grid' }, [playSplit, mpBtn]),
+        playWarmupProgress,
         createElement('div', { class: 'flow-status', id: 'play-status' }, 'Checking runtime...'),
       ]),
     ]),
@@ -183,11 +241,31 @@ export function PlayPage() {
   // ---------------- Behaviour ----------------
   let runtimesBusy = false;
   let shadersBusy = false;
+  let playBusy = false;
+  let playMenuOpen = false;
+  let playWarmupActive = false;
 
   const setText = (id: string, text: string) => {
     const el = page.querySelector(`#${id}`);
     if (el) el.textContent = text;
   };
+
+  function setPlayMenuOpen(open: boolean) {
+    playMenuOpen = open;
+    playMenu.classList.toggle('hidden', !open);
+    playMenuToggle.setAttribute('aria-expanded', String(open));
+  }
+
+  function setPlayWarmupProgress(percent: number, message: string, stage = '') {
+    const clamped = Math.max(0, Math.min(100, Number.isFinite(percent) ? percent : 0));
+    playWarmupProgress.classList.remove('hidden');
+    playWarmupProgress.classList.toggle('is-error', stage === 'error');
+    playWarmupProgress.classList.toggle('is-complete', clamped >= 100 && stage !== 'error');
+    playWarmupProgress.setAttribute('aria-valuenow', String(Math.round(clamped)));
+    playWarmupFill.style.width = `${clamped}%`;
+    playWarmupPercent.textContent = `${Math.round(clamped)}%`;
+    if (message) playWarmupMessage.textContent = message;
+  }
 
   function setRuntimesProgress(percent: number, message: string, stage = '') {
     const clamped = Math.max(0, Math.min(100, Number.isFinite(percent) ? percent : 0));
@@ -245,6 +323,13 @@ export function PlayPage() {
       Number.isFinite(elapsed) ? elapsed : 0,
       Number.isFinite(eta) ? eta : 0,
     );
+    if (playWarmupActive) {
+      setPlayWarmupProgress(
+        Number.isFinite(percent) ? percent : 0,
+        message || 'Warming up shader cache...',
+        stage,
+      );
+    }
   });
 
   function currentUsername(): string {
@@ -383,7 +468,10 @@ export function PlayPage() {
     });
   });
 
-  launchBtn.addEventListener('click', async () => {
+  async function launchSingleplayer() {
+    if (playBusy) return;
+    playBusy = true;
+    updateUI();
     try {
       await persistIdentity();
       await window.__TAURI__.invoke('launch_game');
@@ -394,7 +482,61 @@ export function PlayPage() {
       });
     } catch (e: any) {
       notifications.add({ title: 'Launch Failed', message: String(e?.message || e), level: 'error' });
+    } finally {
+      playBusy = false;
+      updateUI();
     }
+  }
+
+  async function warmupAndPlay() {
+    if (playBusy) return;
+    setPlayMenuOpen(false);
+    playBusy = true;
+    playWarmupActive = true;
+    updateUI();
+    setPlayWarmupProgress(0, 'Warming up the shader cache...', 'start');
+    setText('play-status', 'Warming up shader cache - this can take a while, but gameplay will be smoother.');
+    try {
+      const result = await window.__TAURI__.invoke('prepare_shaders');
+      if (!result?.success) {
+        throw new Error('Shader warmup finished with errors. See Settings > Logs for details.');
+      }
+      setPlayWarmupProgress(100, 'Shader cache warm. Launching GTA VI...', 'complete');
+      const status = await window.__TAURI__.invoke('get_game_status');
+      gameStore.updateStatus(status);
+      await persistIdentity();
+      await window.__TAURI__.invoke('launch_game');
+      notifications.add({
+        title: 'Shader Warmup Complete',
+        message: 'The shader cache is warm and GTA VI is starting - expect smoother gameplay.',
+        level: 'success',
+      });
+    } catch (e: any) {
+      const message = String(e?.message || e);
+      setPlayWarmupProgress(0, `Warmup failed: ${message}`, 'error');
+      setText('play-status', `Shader warmup failed: ${message}`);
+      notifications.add({ title: 'Warmup & Play Failed', message, level: 'error' });
+    } finally {
+      playWarmupActive = false;
+      playBusy = false;
+      updateUI();
+    }
+  }
+
+  launchBtn.addEventListener('click', () => { void launchSingleplayer(); });
+  playNowMenuItem.addEventListener('click', () => {
+    setPlayMenuOpen(false);
+    void launchSingleplayer();
+  });
+  warmupPlayMenuItem.addEventListener('click', () => { void warmupAndPlay(); });
+  playMenuToggle.addEventListener('click', (event) => {
+    event.stopPropagation();
+    setPlayMenuOpen(!playMenuOpen);
+  });
+  playMenu.addEventListener('click', (event) => event.stopPropagation());
+  document.addEventListener('click', () => setPlayMenuOpen(false));
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') setPlayMenuOpen(false);
   });
 
   mpBtn.addEventListener('click', () => {
@@ -402,26 +544,58 @@ export function PlayPage() {
     window.dispatchEvent(new CustomEvent('refresh-masterlist'));
   });
 
+  function updateStepNumbers() {
+    const steps = ['step-get-runtimes-card', 'step-prepare-shaders-card', 'step-play-card']
+      .map((id) => page.querySelector(`#${id}`))
+      .filter((el): el is HTMLElement => !!el && !el.classList.contains('hidden'));
+    steps.forEach((card, index) => {
+      const num = card.querySelector('.flow-step-num');
+      if (num) num.textContent = String(index + 1);
+    });
+  }
+
   function updateUI() {
     const status = gameStore.state.status;
     const runtimeReady = !!status.vodka_installed;
-    const canPlay = !!status.installed && runtimeReady && !status.running;
+    const canPlay = !!status.installed && runtimeReady && !status.running && !playBusy;
     (page.querySelector('#get-runtimes-btn') as HTMLButtonElement).disabled = runtimesBusy || shadersBusy;
     (page.querySelector('#prepare-shaders-btn') as HTMLButtonElement).disabled =
       shadersBusy || runtimesBusy || !status.installed || !runtimeReady || !!status.running;
+
+    // Once runtimes are downloaded and shaders prepared, remove those steps
+    // from the Play flow entirely. They remain reachable from Settings.
+    const runtimesCard = page.querySelector('#step-get-runtimes-card') as HTMLElement | null;
+    const shadersCard = page.querySelector('#step-prepare-shaders-card') as HTMLElement | null;
+    if (runtimesCard) {
+      runtimesCard.classList.toggle('hidden', !!(status.runtimes_ready && !runtimesBusy && !shadersBusy));
+    }
+    if (shadersCard) {
+      shadersCard.classList.toggle('hidden', !!(status.shaders_ready && !shadersBusy && !runtimesBusy));
+    }
+
     (page.querySelector('#launch-btn') as HTMLButtonElement).disabled = !canPlay;
+    (page.querySelector('#play-menu-toggle') as HTMLButtonElement).disabled = !canPlay;
+    (page.querySelector('#play-now-menu-btn') as HTMLButtonElement).disabled = !canPlay;
+    (page.querySelector('#warmup-play-btn') as HTMLButtonElement).disabled = !canPlay;
     (page.querySelector('#open-multiplayer-btn') as HTMLButtonElement).disabled = !canPlay;
 
-    setText('launch-btn-label', status.running ? 'Game Running' : 'Play Singleplayer');
+    setText('launch-btn-label', playBusy ? 'Preparing...' : status.running ? 'Game Running' : 'Play Singleplayer');
     if (!status.installed) {
       setText('play-status', 'GTA VI was not found automatically. Use Detect Game or choose your GTA VI folder in Settings.');
     } else if (!runtimeReady) {
       setText('play-status', 'Bundled alt:VI runtime is not available in this build.');
     } else if (status.running) {
       setText('play-status', 'Game is running.');
+    } else if (!status.runtimes_ready) {
+      setText('play-status', 'Download the runtime components in step 1 before playing.');
+    } else if (playBusy) {
+      setText('play-status', 'Preparing shader cache and launching...');
+    } else if (status.shaders_ready) {
+      setText('play-status', 'Ready. Shader cache is warmed; Multiplayer opens the alt:VI masterlist.');
     } else {
-      setText('play-status', 'Ready. Singleplayer launches directly; Multiplayer opens the alt:VI masterlist.');
+      setText('play-status', 'Ready. Tip: use the arrow next to Play to warm up the shader cache for smoother gameplay.');
     }
+    updateStepNumbers();
   }
 
   gameStore.subscribe(updateUI);
