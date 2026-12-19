@@ -3,9 +3,8 @@ import { createElement, createSVG } from '../utils/dom';
 
 const NAV_ITEMS = [
   { id: 'play', label: 'Play', icon: 'play' },
-  { id: 'servers', label: 'Servers', icon: 'server' },
   { id: 'character', label: 'Character', icon: 'user' },
-  { id: 'vimp', label: 'Online', icon: 'globe' },
+  { id: 'online', label: 'Online', icon: 'globe' },
   { id: 'mods', label: 'Mods', icon: 'puzzle' },
   { id: 'saves', label: 'Saves', icon: 'database' },
   { id: 'settings', label: 'Settings', icon: 'settings' },

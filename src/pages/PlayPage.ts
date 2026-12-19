@@ -540,7 +540,7 @@ export function PlayPage() {
   });
 
   mpBtn.addEventListener('click', () => {
-    window.dispatchEvent(new CustomEvent('navigate', { detail: 'servers' }));
+    window.dispatchEvent(new CustomEvent('navigate', { detail: 'online' }));
     window.dispatchEvent(new CustomEvent('refresh-masterlist'));
   });
 
