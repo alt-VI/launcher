@@ -39,7 +39,7 @@ export function VimpPage() {
   
   // Server browser state
   let currentResponse: MasterlistResponse | null = null;
-  let loading = false;
+  let loading = true;
   let query = '';
   let joiningId: string | null = null;
   
@@ -327,6 +327,7 @@ async function refreshMasterlist(showToast = false) {
     if (loading) return;
     loading = true;
     refreshBtn.disabled = true;
+    refreshBtn.classList.add('hidden');
     render();
     try {
       const resp = await window.__TAURI__.invoke('get_masterlist') as MasterlistResponse;
@@ -352,6 +353,7 @@ async function refreshMasterlist(showToast = false) {
     } finally {
       loading = false;
       refreshBtn.disabled = false;
+      refreshBtn.classList.remove('hidden');
       render();
     }
   }
@@ -376,16 +378,16 @@ async function refreshMasterlist(showToast = false) {
     
     // Servers Tab (Masterlist Browser)
     createElement('div', { class: 'tab-content active', id: 'tab-servers' }, [
-      (refreshBtn = createElement('button', { class: 'btn btn-secondary', id: 'refresh-masterlist-btn' }, [
-        createSVG('refresh', 'w-4 h-4', '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>'),
-        'Refresh',
-      ])),
       (sourceBanner = createElement('div', { class: 'masterlist-banner', id: 'masterlist-source' }, [
         createElement('span', { class: 'status-indicator offline', id: 'masterlist-source-dot' }),
         createElement('div', { class: 'masterlist-source-text' }, [
           createElement('div', { class: 'font-medium', id: 'masterlist-source-title' }, 'Loading alt-VI/masterlist...'),
           createElement('div', { class: 'text-sm text-muted truncate', id: 'masterlist-source-detail' }, MASTERLIST_URL),
         ]),
+        (refreshBtn = createElement('button', { class: 'btn btn-secondary btn-sm', id: 'refresh-masterlist-btn' }, [
+          createSVG('refresh', 'w-4 h-4', '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>'),
+          'Refresh',
+        ])),
       ])),
       (legacyNotice = createElement('div', { class: 'masterlist-banner legacy-banner hidden', id: 'legacy-servers-notice' }, [
         createSVG('shield', 'w-5 h-5 legacy-banner-icon', '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'),

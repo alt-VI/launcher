@@ -1974,7 +1974,7 @@ svg.animate-spin {
     stroke-width: 2;
 }
 .play-menu-arrow {
-    color: white !important;
+    color: #000 !important;
     font-size: 12px;
     font-weight: 700;
     line-height: 1;
@@ -2115,6 +2115,10 @@ svg.animate-spin {
     background: var(--bg-secondary);
     border: 1px solid var(--border-primary);
     border-radius: var(--radius-md);
+}
+.masterlist-banner .btn-secondary {
+    margin-left: auto;
+    white-space: nowrap;
 }
 
 .masterlist-source-text { min-width: 0; }
