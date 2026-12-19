@@ -1949,12 +1949,16 @@ svg.animate-spin {
 .play-main-btn {
     flex: 1;
     min-width: 0;
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
 }
 .play-menu-toggle {
     width: 44px;
     min-width: 44px;
     border-top-left-radius: 0;
     border-bottom-left-radius: 0;
+    border-top-right-radius: var(--radius-lg);
+    border-bottom-right-radius: var(--radius-lg);
     border-left: 1px solid var(--border-secondary);
 }
 .play-menu {
