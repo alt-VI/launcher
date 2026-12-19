@@ -18,11 +18,14 @@ pub struct Server {
     pub version: String,
     pub passworded: bool,
     pub language: String,
+    pub featured: bool,
     pub tags: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ServerInfo {
+    pub id: String,
+    pub name: String,
     pub server: Server,
     pub players: Vec<Player>,
     pub rules: HashMap<String, String>,
@@ -45,6 +48,25 @@ pub struct VehicleInfo {
     pub seat: i32,
     pub health: f32,
 }
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub enum EntityType {
+    Player,
+    Vehicle,
+    Ped,
+    Object,
+    Pickup,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EntityUpdate {
+    pub entity_id: u32,
+    pub entity_type: EntityType,
+    pub position: [f32; 3],
+    pub rotation: [f32; 4],
+    pub velocity: [f32; 3],
+}
+
+
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Resource {

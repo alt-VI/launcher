@@ -55,14 +55,7 @@ pub struct EntityUpdate {
     pub velocity: [f32; 3],
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub enum EntityType {
-    Player,
-    Vehicle,
-    Ped,
-    Object,
-    Pickup,
-}
+
 
 impl VimpClient {
     pub fn new(event_tx: mpsc::UnboundedSender<VimpEvent>) -> Self {
@@ -173,7 +166,7 @@ impl VimpClient {
         self.event_tx.send(VimpEvent::Disconnected).ok();
     }
     
-    pub fn send_chat(&self, message: &str, channel: ChatChannel) {
+    pub fn send_chat(&self, message: &str, channel: &ChatChannel) {
         if let Some(tx) = &self.ws_sender {
             let msg = serde_json::json!({
                 "type": "chat",
