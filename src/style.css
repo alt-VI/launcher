@@ -1960,6 +1960,11 @@ svg.animate-spin {
     border-top-right-radius: var(--radius-lg);
     border-bottom-right-radius: var(--radius-lg);
     border-left: 1px solid var(--border-secondary);
+    color: white !important;
+}
+.play-menu-toggle svg {
+    stroke: white !important;
+    stroke-width: 2;
 }
 .play-menu {
     position: absolute;

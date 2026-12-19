@@ -356,7 +356,7 @@ async function refreshMasterlist(showToast = false) {
     }
   }
   
-  const page = createElement('div', { id: 'page-vimp', class: 'page' }, [
+  const page = createElement('div', { id: 'page-online', class: 'page' }, [
     createElement('div', { class: 'page-header' }, [
       createElement('div', {}, [
         createElement('h1', { class: 'page-title' }, 'Online'),
