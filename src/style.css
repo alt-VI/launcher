@@ -1973,6 +1973,15 @@ svg.animate-spin {
     stroke: white !important;
     stroke-width: 2;
 }
+.play-menu-arrow {
+    color: white !important;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
 .play-menu {
     position: absolute;
     bottom: 100%;

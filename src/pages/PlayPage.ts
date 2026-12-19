@@ -145,7 +145,7 @@ export function PlayPage() {
     'aria-label': 'More launch options',
     title: 'More launch options',
   }, [
-    createSVG('chevron-up', 'w-4 h-4', '<polyline points="18 15 12 9 6 15" stroke="white" stroke-width="2"/>'),
+    createElement('span', { class: 'play-menu-arrow' }, '▲'),
   ]);
   const playNowMenuItem = createElement('button', {
     type: 'button', class: 'play-menu-item', id: 'play-now-menu-btn', role: 'menuitem',
