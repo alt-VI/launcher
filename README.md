@@ -1,5 +1,7 @@
 # alt-VI Launcher
 
+> alt:VI is an independent, community-developed project. It is not affiliated with, endorsed by, or associated with Rockstar Games, Take-Two Interactive, or any of their subsidiaries.
+
 A unified launcher for GTA VI multiplayer combining:
 - **VODKA** - High-performance Xbox Series compatibility layer
 - **VI:MP** - Multiplayer mod with Lua scripting, voice chat, server browser
