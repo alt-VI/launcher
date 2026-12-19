@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/alt-VI/masterlist/main/schema.json",
+  "title": "alt-VI Masterlist",
+  "description": "The single source of truth for servers shown in the alt:VI Launcher server browser.",
+  "type": "object",
+  "required": ["schemaVersion", "servers"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "name": { "type": "string" },
+    "updated": { "type": "string", "format": "date-time" },
+    "servers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "host", "port"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$",
+            "description": "Stable, unique identifier. Never reuse an id for a different server."
+          },
+          "name": { "type": "string", "minLength": 1, "maxLength": 96 },
+          "host": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 253,
+            "description": "Hostname or IP address without scheme and without port."
+          },
+          "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+          "description": { "type": "string", "maxLength": 280 },
+          "gamemode": { "type": "string", "maxLength": 48 },
+          "map": { "type": "string", "maxLength": 48 },
+          "maxPlayers": { "type": "integer", "minimum": 1, "maximum": 1024 },
+          "passworded": { "type": "boolean" },
+          "region": { "type": "string", "maxLength": 48 },
+          "tags": {
+            "type": "array",
+            "items": { "type": "string", "maxLength": 24 },
+            "maxItems": 12
+          },
+          "featured": { "type": "boolean" },
+          "backend": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "Server implementation. 'alt-vi' (default) uses the built-in alt:VI protocol. Legacy backends 'vimp' (VI:MP) and 'sixm' (SixM Online) are blocked by default in the launcher."
+          },
+          "version": { "type": "string", "maxLength": 32 }
+        }
+      }
+    }
+  }
+}
