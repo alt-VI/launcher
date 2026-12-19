@@ -30,7 +30,7 @@ interface MasterlistResponse {
   error?: string | null;
 }
 
-const MASTERLIST_URL = 'https://raw.githubusercontent.com/alt-VI/masterlist/main/servers.json';
+const MASTERLIST_URL = 'https://masterlist.altvi.dpdns.org/servers';
 
 export function VimpPage() {
   const vimpStore = useVimpStore;
@@ -373,7 +373,6 @@ async function refreshMasterlist(showToast = false) {
       createElement('button', { class: 'tab', 'data-tab': 'resources' }, 'Resources'),
       createElement('button', { class: 'tab', 'data-tab': 'scripting' }, 'Scripting'),
       createElement('button', { class: 'tab', 'data-tab': 'voice' }, 'Voice Chat'),
-      createElement('button', { class: 'tab', 'data-tab': 'server' }, 'Host Server'),
     ]),
     
     // Servers Tab (Masterlist Browser)
@@ -666,70 +665,9 @@ async function refreshMasterlist(showToast = false) {
         ]),
       ]),
     ]),
-    
-    // Host Server Tab
-    createElement('div', { class: 'tab-content', id: 'tab-server' }, [
-      createElement('div', { class: 'card' }, [
-        createElement('div', { class: 'card-header' }, [
-          createElement('h2', { class: 'card-title' }, 'Host an alt:VI Server'),
-        ]),
-        createElement('div', { class: 'card-content' }, [
-          createElement('p', { class: 'text-muted mb-4' }, 'Host your own alt:VI server locally or via Pterodactyl panel.'),
-          createElement('div', { class: 'flex gap-3' }, [
-            createElement('button', { class: 'btn btn-primary', id: 'host-local-btn' }, [
-              createSVG('cpu', 'w-5 h-5', '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 4v4M15 4v4M4 9h4M4 15h4M16 9h4M16 15h4M9 20v-4M15 20v-4"/>'),
-              'Host Locally',
-            ]),
-            createElement('button', { class: 'btn btn-secondary', id: 'host-ptero-btn' }, [
-              createSVG('server', 'w-5 h-5', '<rect x="2" y="2" width="20" height="20" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="12" x2="6.01" y2="12"/><line x1="6" y1="18" x2="6.01" y2="18"/>'),
-              'Deploy to Pterodactyl',
-            ]),
-          ]),
-        ]),
-      ]),
-      
-      createElement('div', { class: 'card mt-4' }, [
-        createElement('div', { class: 'card-header' }, [
-          createElement('h2', { class: 'card-title' }, 'Server Configuration'),
-        ]),
-        createElement('div', { class: 'card-content' }, [
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-label', for: 'server-name' }, 'Server Name'),
-            createElement('input', { type: 'text', class: 'form-input', id: 'server-name', placeholder: 'My alt:VI Server' }),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-label', for: 'server-port' }, 'Port'),
-            createElement('input', { type: 'number', class: 'form-input', id: 'server-port', value: '7788', min: '1', max: '65535' }),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-label', for: 'server-max-players' }, 'Max Players'),
-            createElement('input', { type: 'number', class: 'form-input', id: 'server-max-players', value: '32', min: '2', max: '128' }),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-label', for: 'server-gamemode' }, 'Gamemode'),
-            createDropdown({
-              id: 'server-gamemode',
-              value: 'freeroam',
-              options: [
-                { value: 'freeroam', label: 'Freeroam' },
-                { value: 'race', label: 'Race' },
-                { value: 'deathmatch', label: 'Deathmatch' },
-                { value: 'custom', label: 'Custom' },
-              ],
-            }),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-label', for: 'server-password' }, 'Password (optional)'),
-            createElement('input', { type: 'password', class: 'form-input', id: 'server-password', placeholder: 'Leave empty for no password' }),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('button', { class: 'btn btn-primary', id: 'create-server-btn' }, 'Create Server'),
-          ]),
-        ]),
-      ]),
-    ]),
+
   ]);
-  
+
   // Tab switching
   const tabs = page.querySelectorAll('.tab');
   const tabContents = page.querySelectorAll('.tab-content');
@@ -921,52 +859,6 @@ async function refreshMasterlist(showToast = false) {
     } catch (e: any) {
       notifications.add({
         title: 'Create Script Failed',
-        message: String(e?.message || e),
-        level: 'error',
-      });
-    }
-  });
-
-  // Host server actions
-  function serverFormValues() {
-    const name = ((page.querySelector('#server-name') as HTMLInputElement)?.value || 'My alt:VI Server').trim();
-    const port = parseInt((page.querySelector('#server-port') as HTMLInputElement)?.value || '7788', 10);
-    const maxPlayers = parseInt((page.querySelector('#server-max-players') as HTMLInputElement)?.value || '32', 10);
-    const gamemode = (page.querySelector('#server-gamemode') as HTMLSelectElement)?.value || 'freeroam';
-    const password = (page.querySelector('#server-password') as HTMLInputElement)?.value || null;
-    return { name, port, maxPlayers, gamemode, password };
-  }
-
-  page.querySelector('#create-server-btn')?.addEventListener('click', async () => {
-    const values = serverFormValues();
-    try {
-      const path = await window.__TAURI__.invoke('create_vimp_server_config', values);
-      notifications.add({
-        title: 'Server Config Created',
-        message: path ? `Saved to ${path}` : 'server.cfg created.',
-        level: 'success',
-      });
-    } catch (e: any) {
-      notifications.add({
-        title: 'Config Creation Failed',
-        message: String(e?.message || e),
-        level: 'error',
-      });
-    }
-  });
-
-  page.querySelector('#host-local-btn')?.addEventListener('click', async () => {
-    const values = serverFormValues();
-    try {
-      const message = await window.__TAURI__.invoke('start_vimp_server', values);
-      notifications.add({
-        title: 'Server Started',
-        message: String(message || `Server listening on port ${values.port}.`),
-        level: 'success',
-      });
-    } catch (e: any) {
-      notifications.add({
-        title: 'Host Failed',
         message: String(e?.message || e),
         level: 'error',
       });

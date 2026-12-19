@@ -34,7 +34,7 @@ interface MasterlistResponse {
   error?: string | null;
 }
 
-const MASTERLIST_URL = 'https://raw.githubusercontent.com/alt-VI/masterlist/main/servers.json';
+const MASTERLIST_URL = 'https://masterlist.altvi.dpdns.org/servers';
 
 export function ServersPage() {
   const vimpStore = useVimpStore;

@@ -4,10 +4,10 @@ This repository is the **only** server list the alt:VI Launcher reads. The
 launcher requests:
 
 ```
-https://raw.githubusercontent.com/alt-VI/masterlist/main/servers.json
+https://masterlist.altvi.dpdns.org/servers
 ```
 
-The server browser displays exactly the entries in `servers.json` — nothing
+The server browser displays exactly the entries served at that endpoint — nothing
 else, and never the old `masterlist.vimp.app`. Selecting a server and clicking
 **Join** launches GTA VI through the bundled VODKA layer with the alt:VI
 connection mod active and auto-connects to that server's `host:port`.
@@ -27,7 +27,7 @@ The default entry is the local dedicated server at `localhost:7788`.
 1. Open `servers.json`.
 2. Add an object to the `servers` array (see the format below).
 3. Validate the file against `schema.json`.
-4. Commit to `main` and push. Raw GitHub content updates within about a minute;
+4. Commit to `main` and push. The masterlist endpoint serves the updated list;
    users see the new server the next time they open or refresh **Servers**.
 
 ### Entry format

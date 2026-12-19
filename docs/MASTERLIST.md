@@ -14,14 +14,14 @@ alt-VI/masterlist/
 ## URL the launcher reads
 
 ```
-https://raw.githubusercontent.com/alt-VI/masterlist/main/servers.json
+https://masterlist.altvi.dpdns.org/servers
 ```
 
 The URL is compiled into `alt-vi-launcher.exe` (`DEFAULT_MASTERLIST_URL` in
 `launcher-src/src-tauri/src/mp/masterlist.rs`). The server browser is **locked**
 to this single source; entries from `masterlist.vimp.app`, local "add server"
 forms, or any other list are not displayed. The launcher's own servers page
-only ever lists what this repository returns.
+only ever lists what this endpoint returns, fetched dynamically at runtime.
 
 For maintainer testing, set `ALT_VI_MASTERLIST_URL` to an `http(s)://` URL or a
 `file:///` path.

@@ -34,7 +34,7 @@ use commands::vimp::{
     get_added_servers, add_server, update_server, remove_server, set_active_server,
     launch_multiplayer, connect_vimp_server, disconnect_vimp,
     install_vimp_resource, search_vimp_resources, open_vimp_folder, open_resources_folder,
-    create_vimp_server_config, start_vimp_server, ServerStore,
+    ServerStore,
 };
 use commands::settings::{
     get_settings, save_settings, reset_settings, select_game_directory, get_system_resources,
@@ -208,8 +208,6 @@ fn main() {
             search_vimp_resources,
             open_vimp_folder,
             open_resources_folder,
-            create_vimp_server_config,
-            start_vimp_server,
             // Settings commands
             get_settings,
             save_settings,
