@@ -1951,16 +1951,23 @@ svg.animate-spin {
     min-width: 0;
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
+    height: 56px;
+    box-sizing: border-box;
 }
 .play-menu-toggle {
     width: 44px;
     min-width: 44px;
+    height: 56px;
+    box-sizing: border-box;
     border-top-left-radius: 0;
     border-bottom-left-radius: 0;
     border-top-right-radius: var(--radius-lg);
     border-bottom-right-radius: var(--radius-lg);
     border-left: 1px solid var(--border-secondary);
     color: white !important;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 .play-menu-toggle svg {
     stroke: white !important;
