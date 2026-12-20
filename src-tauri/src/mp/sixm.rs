@@ -26,7 +26,6 @@ use crate::mp::types::{*, EntityUpdate};
 // SixM API endpoints
 const SIXM_AUTH_URL: &str = "https://auth.sixm.win";
 const SIXM_API_URL: &str = "https://api.sixm.win";
-const SIXM_MASTERLIST_URL: &str = "https://masterlist.sixm.win";
 
 /// SixM authentication tokens
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -366,32 +365,29 @@ impl SixMClient {
     // ========================================================================
 
     pub async fn fetch_server_list(&self) -> Result<Vec<SixMServer>> {
-        let response = self.client
-            .get(&format!("{}/api/servers", SIXM_MASTERLIST_URL))
-            .send()
-            .await?;
-
-        if !response.status().is_success() {
-            anyhow::bail!("Failed to fetch server list: {}", response.status());
+        let response = crate::mp::masterlist::fetch_masterlist().await;
+        if let Some(error) = response.error {
+            anyhow::bail!("{}", error);
         }
-
-        let servers: Vec<SixMServer> = response.json().await?;
+        let servers: Vec<SixMServer> = response.servers.into_iter()
+            .filter(|s| s.normalized_backend() == "sixm")
+            .map(|s| SixMServer {
+                id: s.id, name: s.name, host: s.host, port: s.port,
+                players: 0, max_players: s.max_players.unwrap_or(0),
+                gamemode: s.gamemode.unwrap_or_default(), map: s.map.unwrap_or_default(),
+                region: s.region.unwrap_or_default(), tags: s.tags, featured: s.featured,
+                version: s.version.unwrap_or_default(), passworded: s.passworded,
+                backend: "sixm".into(),
+            }).collect();
         *self.servers.write().await = servers.clone();
         self.event_tx.send(SixMEvent::ServerListUpdated(servers.clone())).ok();
         Ok(servers)
     }
 
     pub async fn fetch_server_info(&self, server_id: &str) -> Result<SixMServer> {
-        let response = self.client
-            .get(&format!("{}/api/servers/{}", SIXM_MASTERLIST_URL, server_id))
-            .send()
-            .await?;
-
-        if !response.status().is_success() {
-            anyhow::bail!("Failed to fetch server info: {}", response.status());
-        }
-
-        let server: SixMServer = response.json().await?;
+        let server = self.fetch_server_list().await?.into_iter()
+            .find(|server| server.id == server_id)
+            .ok_or_else(|| anyhow::anyhow!("Server not found in masterlist"))?;
         self.event_tx.send(SixMEvent::ServerInfo(server.clone())).ok();
         Ok(server)
     }

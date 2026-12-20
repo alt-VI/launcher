@@ -421,6 +421,12 @@ pub fn resolve_vimp_bundle() -> VimpBundle {
             roots.push(p);
         }
     };
+    // The deployed mods folder can contain a previous client. Always prefer
+    // the launcher’s bundled client as the source for deployment.
+    let bundled = runtime_root().join("vimp");
+    if exe_in(&bundled, &["vimp.asi", "VIMP.asi"]).is_some() {
+        push_unique(&mut roots, bundled);
+    }
     if let Ok(env_dir) = std::env::var("ALT_VI_VIMP_DIR") {
         if !env_dir.trim().is_empty() {
             push_unique(&mut roots, PathBuf::from(env_dir));

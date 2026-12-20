@@ -68,27 +68,29 @@ impl VimpClient {
     }
     
     pub async fn fetch_server_list(&self) -> Result<Vec<Server>> {
-        let url = format!("{}/api/servers", masterlist_url());
-        let response = self.client.get(&url).send().await?;
-        
-        if !response.status().is_success() {
-            anyhow::bail!("Failed to fetch server list: {}", response.status());
+        let response = crate::mp::masterlist::fetch_masterlist().await;
+        if let Some(error) = response.error {
+            anyhow::bail!("{}", error);
         }
-        
-        let servers: Vec<Server> = response.json().await?;
-        Ok(servers)
+        Ok(response.servers.into_iter()
+            .filter(|s| s.normalized_backend() == "vimp")
+            .map(|s| Server {
+                id: s.id, name: s.name, host: s.host, port: s.port,
+                players: 0, max_players: s.max_players.unwrap_or(0),
+                gamemode: s.gamemode.unwrap_or_default(), map: s.map.unwrap_or_default(),
+                ping: 0, version: s.version.unwrap_or_default(), passworded: s.passworded,
+                language: String::new(), featured: s.featured, tags: s.tags,
+            }).collect())
     }
     
     pub async fn fetch_server_info(&self, server_id: &str) -> Result<ServerInfo> {
-        let url = format!("{}/api/servers/{}/info", masterlist_url(), server_id);
-        let response = self.client.get(&url).send().await?;
-        
-        if !response.status().is_success() {
-            anyhow::bail!("Failed to fetch server info: {}", response.status());
-        }
-        
-        let info: ServerInfo = response.json().await?;
-        Ok(info)
+        let server = self.fetch_server_list().await?.into_iter()
+            .find(|server| server.id == server_id)
+            .ok_or_else(|| anyhow::anyhow!("Server not found in masterlist"))?;
+        Ok(ServerInfo {
+            id: server.id.clone(), name: server.name.clone(), server,
+            players: Vec::new(), rules: Default::default(), resources: Vec::new(),
+        })
     }
     
     pub async fn connect(&mut self, server: &Server, username: &str, password: Option<&str>) -> Result<()> {

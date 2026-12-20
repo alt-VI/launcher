@@ -9,3 +9,4 @@ pub use detection::*;
 pub use launch::*;
 pub use profiles::*;
 pub use vodka::*;
+pub mod vodka_options;

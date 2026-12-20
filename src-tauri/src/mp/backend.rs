@@ -38,7 +38,7 @@ impl BackendType {
     pub fn display_name(&self) -> &'static str {
         match self {
             BackendType::AltVi => "alt:VI",
-            BackendType::Vimp => "VI:MP",
+            BackendType::Vimp => "alt:VI",
             BackendType::SixM => "SixM Online",
         }
     }

@@ -55,6 +55,9 @@ pub struct ShaderCacheStatus {
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(default)]
 pub struct GraphicsSettings {
+    pub console_profile: String,
+    #[serde(default)]
+    pub vodka: std::collections::BTreeMap<String, String>,
     pub resolution: String,
     pub fullscreen: bool,
     pub vsync: bool,
@@ -328,9 +331,8 @@ pub async fn prepare_shaders(
         return Err(format!("vodka.exe not found in {}", vodka_dir.display()));
     }
 
-    let base = dirs::data_local_dir().unwrap_or_default().join("alt-vi");
-    let data_dir = base.join("profiles").join("default").join("data");
-    let cache_dir = base.join("profiles").join("default").join("cache");
+    let (data_dir, cache_dir) = launch_profile_dirs(state.active_profile.lock().unwrap().clone());
+    let (data_dir, cache_dir) = crate::game::vodka_options::directories(&settings.graphics.vodka, data_dir, cache_dir);
     let _ = std::fs::create_dir_all(&data_dir);
     let _ = std::fs::create_dir_all(&cache_dir);
 
@@ -338,9 +340,10 @@ pub async fn prepare_shaders(
     let mut last_emitted = std::time::Instant::now();
 
     let mut cmd = AsyncCommand::new(&vodka_exe);
-    cmd.arg("prepare-shaders")
-        .arg(&game_dir)
-        .arg("--pipelines");
+    cmd.arg("prepare-shaders").arg(&game_dir);
+    crate::game::vodka_options::prepare_args(&mut cmd, &settings.graphics.vodka)?;
+    crate::game::vodka_options::runtime_paths(&mut cmd, &settings.graphics.vodka, &vodka_dir);
+    crate::game::vodka_options::write_settings(&settings.graphics.vodka, &data_dir)?;
 
     // Honor the user's build-resource profile. "recommended" explicitly uses
     // every detected CPU thread (VODKA caps pipeline workers at 24); "custom"
@@ -535,7 +538,7 @@ fn is_game_dir(path: &Path) -> bool {
         || path.join("AppxManifest.xml").exists()
 }
 
-async fn build_game_status(settings: &LauncherSettings) -> GameStatus {
+async fn build_game_status(settings: &LauncherSettings, profile: Option<String>) -> GameStatus {
     let game_path = settings
         .game_install_path
         .as_ref()
@@ -553,7 +556,9 @@ async fn build_game_status(settings: &LauncherSettings) -> GameStatus {
     let sixm_exe = crate::commands::runtime::resolve_sixm_exe();
 
     let runtimes_ready = runtimes_all_installed(vodka_path.as_deref());
-    let shader_cache = shader_cache_status_at(&profile_cache_dir());
+    let (data, cache) = launch_profile_dirs(profile);
+    let (_, cache) = crate::game::vodka_options::directories(&settings.graphics.vodka, data, cache);
+    let shader_cache = shader_cache_status_at(&cache);
     let mut status = GameStatus {
         installed: game_path.is_some(),
         path: game_path.as_ref().map(|p| p.to_string_lossy().to_string()),
@@ -600,7 +605,8 @@ async fn build_game_status(settings: &LauncherSettings) -> GameStatus {
 #[tauri::command]
 pub async fn get_game_status(state: State<'_, LauncherState>) -> Result<GameStatus, String> {
     let settings = state.settings.lock().unwrap().clone();
-    Ok(build_game_status(&settings).await)
+    let profile = state.active_profile.lock().unwrap().clone();
+    Ok(build_game_status(&settings, profile).await)
 }
 
 #[tauri::command]
@@ -663,7 +669,8 @@ pub async fn detect_game_installation(
     }
     persist_settings(&settings)?;
 
-    Ok(build_game_status(&settings).await)
+    let profile = state.active_profile.lock().unwrap().clone();
+    Ok(build_game_status(&settings, profile).await)
 }
 
 #[tauri::command]
@@ -690,7 +697,8 @@ pub async fn detect_vodka_installation(
     }
     persist_settings(&settings)?;
 
-    Ok(build_game_status(&settings).await)
+    let profile = state.active_profile.lock().unwrap().clone();
+    Ok(build_game_status(&settings, profile).await)
 }
 
 #[tauri::command]
@@ -713,6 +721,19 @@ pub async fn verify_installation(
     state: State<'_, LauncherState>,
 ) -> Result<crate::game::vodka::VerificationResult, String> {
     verify_vodka_installation(state).await
+}
+
+pub fn launch_profile_dirs(profile: Option<String>) -> (PathBuf, PathBuf) {
+    match profile {
+        Some(profile) => {
+            let root = dirs::data_local_dir().unwrap_or_default().join("alt-vi").join("profiles").join(profile);
+            (root.join("data"), root.join("cache"))
+        }
+        None => (
+            dirs::data_local_dir().unwrap_or_default().join("alt-vi").join("data"),
+            dirs::cache_dir().unwrap_or_default().join("alt-vi").join("cache"),
+        ),
+    }
 }
 
 #[tauri::command]
@@ -738,6 +759,13 @@ pub async fn launch_game(
         })
         .ok_or_else(|| "GTA VI installation was not found. Locate the game folder in Settings.".to_string())?;
 
+    if settings.graphics.vodka.get("launch.auto_runtimes").map(String::as_str) == Some("on")
+        && !runtimes_all_installed(Some(&vodka_dir)) {
+        use tauri::Manager;
+        let result = run_get_runtimes(app.clone(), app.state::<LauncherState>()).await?;
+        if !result.success { return Err(result.output); }
+    }
+
     let vodka_exe = vodka_dir.join("vodka.exe");
     if !vodka_exe.exists() {
         return Err(format!("vodka.exe not found in {}", vodka_dir.display()));
@@ -754,32 +782,12 @@ pub async fn launch_game(
     let mut cmd = AsyncCommand::new(&vodka_exe);
     cmd.arg("run").arg(&game_exe).arg("--execute");
 
-    if let Some(extra_args) = args {
-        cmd.args(extra_args);
-    }
-
     // Apply profile isolation when a profile has been loaded.
-    let active_profile = state.active_profile.lock().unwrap().clone();
-    let (data_dir, cache_dir) = match active_profile {
-        Some(profile) => {
-            let profile_dir = dirs::data_local_dir()
-                .unwrap_or_default()
-                .join("alt-vi")
-                .join("profiles")
-                .join(profile);
-            (profile_dir.join("data"), profile_dir.join("cache"))
-        }
-        None => (
-            dirs::data_local_dir()
-                .unwrap_or_default()
-                .join("alt-vi")
-                .join("data"),
-            dirs::cache_dir()
-                .unwrap_or_default()
-                .join("alt-vi")
-                .join("cache"),
-        ),
-    };
+    let (data_dir, cache_dir) = launch_profile_dirs(state.active_profile.lock().unwrap().clone());
+    let (data_dir, cache_dir) = crate::game::vodka_options::directories(&settings.graphics.vodka, data_dir, cache_dir);
+    crate::game::vodka_options::apply(&mut cmd, &settings.graphics.vodka, &data_dir, &vodka_dir, true)?;
+    if let Some(extra_args) = args { cmd.args(extra_args); }
+    if settings.graphics.vodka.get("launch.skip_intro").map(String::as_str) == Some("on") { cmd.arg("--").arg("-skipToIIS"); }
     let _ = std::fs::create_dir_all(&data_dir);
     let _ = std::fs::create_dir_all(&cache_dir);
     cmd.env("LARP_DATA_DIR", &data_dir);
@@ -789,6 +797,10 @@ pub async fn launch_game(
         .spawn()
         .map_err(|e| format!("Failed to launch game: {}", e))?;
 
+    if settings.graphics.vodka.get("launch.auto_minimize").map(String::as_str) == Some("on") {
+        use tauri::Manager;
+        if let Some(window) = app.get_webview_window("main") { let _ = window.minimize(); }
+    }
     crate::launcher::events::emit_game_launched(&app);
 
     // Watch the child so the UI learns when the game exits.
@@ -842,11 +854,12 @@ pub async fn prepare_game_profile(
         .map_err(|e| format!("Failed to create profile directory: {}", e))?;
 
     let mut cmd = AsyncCommand::new(&vodka_exe);
-    cmd.arg("prepare-shaders")
-        .arg(&game_path)
-        .arg("--pipelines")
-        .env("LARP_DATA_DIR", profile_dir.join("data"))
-        .env("LARP_CACHE_DIR", profile_dir.join("cache"));
+    cmd.arg("prepare-shaders").arg(&game_path);
+    crate::game::vodka_options::prepare_args(&mut cmd, &settings.graphics.vodka)?;
+    crate::game::vodka_options::runtime_paths(&mut cmd, &settings.graphics.vodka, &vodka_path);
+    let (data, cache) = crate::game::vodka_options::directories(&settings.graphics.vodka, profile_dir.join("data"), profile_dir.join("cache"));
+    crate::game::vodka_options::write_settings(&settings.graphics.vodka, &data)?;
+    cmd.env("LARP_DATA_DIR", data).env("LARP_CACHE_DIR", cache);
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
 
@@ -888,19 +901,22 @@ pub async fn get_graphics_settings(
 ) -> Result<GraphicsSettings, String> {
     let settings = state.settings.lock().unwrap().clone();
 
-    if let Some(vodka_path) = crate::commands::runtime::resolve_vodka_dir(
-        settings.vodka_path.as_deref(),
-        settings.game_install_path.as_deref(),
-    ) {
-        let settings_ini = vodka_path.join("settings.ini");
-        if settings_ini.exists() {
-            return parse_vodka_settings(&settings_ini)
-                .await
-                .map_err(|e| format!("Failed to parse settings: {}", e));
-        }
+    let mut graphics = settings.graphics;
+    if graphics.vodka.is_empty() {
+        let (data, cache) = launch_profile_dirs(state.active_profile.lock().unwrap().clone());
+        let (data, _) = crate::game::vodka_options::directories(&graphics.vodka, data, cache);
+        graphics.vodka = crate::game::vodka_options::read_settings(&data)?;
     }
-
-    Ok(settings.graphics)
+    if !matches!(graphics.console_profile.as_str(), "series-s" | "series-x" | "ps5-pro") {
+        graphics.console_profile = if graphics.vodka.get("launch.console").map(String::as_str) == Some("series-x") {
+            let pro: std::collections::BTreeMap<String, String> = serde_json::from_str(include_str!("../../../src/vodka-presets.json")).unwrap();
+            let matches = pro.iter().filter(|(key, value)| graphics.vodka.get(*key) == Some(*value)).count();
+            if matches > pro.len() / 2 { "ps5-pro" } else { "series-x" }
+        } else {
+            "series-s"
+        }.to_string();
+    }
+    Ok(graphics)
 }
 
 #[tauri::command]
@@ -908,6 +924,7 @@ pub async fn set_graphics_settings(
     state: State<'_, LauncherState>,
     settings: GraphicsSettings,
 ) -> Result<(), String> {
+    crate::game::vodka_options::validate(&settings.vodka)?;
     let mut launcher_settings = state.settings.lock().unwrap().clone();
     launcher_settings.graphics = settings.clone();
     {
@@ -915,16 +932,6 @@ pub async fn set_graphics_settings(
         *guard = launcher_settings.clone();
     }
     persist_settings(&launcher_settings)?;
-
-    if let Some(vodka_path) = crate::commands::runtime::resolve_vodka_dir(
-        launcher_settings.vodka_path.as_deref(),
-        launcher_settings.game_install_path.as_deref(),
-    ) {
-        let settings_ini = vodka_path.join("settings.ini");
-        write_vodka_settings(&settings_ini, &settings)
-            .await
-            .map_err(|e| format!("Failed to write settings: {}", e))?;
-    }
 
     Ok(())
 }
@@ -934,58 +941,35 @@ pub async fn apply_graphics_preset(
     state: State<'_, LauncherState>,
     preset: String,
 ) -> Result<GraphicsSettings, String> {
-    let mut graphics = GraphicsSettings::default();
-    match preset.as_str() {
-        "series-s" | "performance" => {
-            graphics.resolution = "1920x1080".to_string();
-            graphics.upscaler = "fsr".to_string();
-            graphics.upscaler_mode = "performance".to_string();
-            graphics.frame_generation = "off".to_string();
-            graphics.vsync = true;
-            graphics.motion_blur = false;
-            graphics.depth_of_field = false;
-            graphics.ray_tracing = false;
-            graphics.hdr_enabled = false;
-            graphics.fov = 85;
-        }
-        "series-x" | "quality" => {
-            graphics.resolution = "3840x2160".to_string();
-            graphics.upscaler = "dlss".to_string();
-            graphics.upscaler_mode = "quality".to_string();
-            graphics.frame_generation = "2x".to_string();
-            graphics.vsync = false;
-            graphics.reflex = true;
-            graphics.motion_blur = true;
-            graphics.depth_of_field = true;
-            graphics.ray_tracing = true;
-            graphics.ray_tracing_quality = "high".to_string();
-            graphics.hdr_enabled = true;
-            graphics.fov = 90;
-        }
-        "custom" => {
-            return get_graphics_settings(state).await;
-        }
-        other => return Err(format!("Unknown graphics preset: {}", other)),
-    }
-
+    let console = match preset.as_str() {
+        "series-s" => "series-s",
+        "series-x" | "ps5-pro" => "series-x",
+        _ => return Err(format!("Unknown graphics mode: {preset}")),
+    };
     let mut launcher_settings = state.settings.lock().unwrap().clone();
-    launcher_settings.graphics = graphics.clone();
+    let (data, cache) = launch_profile_dirs(state.active_profile.lock().unwrap().clone());
+    let (data, _) = crate::game::vodka_options::directories(&launcher_settings.graphics.vodka, data, cache);
+    let graphics = &mut launcher_settings.graphics;
+    let existing = crate::game::vodka_options::read_settings(&data)?;
+    for key in existing.keys().chain(graphics.vodka.clone().keys()) {
+        if !key.starts_with("launch.") {
+            graphics.vodka.insert(key.clone(), "default".into());
+        }
+    }
+    graphics.console_profile = preset.clone();
+    graphics.vodka.insert("launch.console".into(), console.into());
+    if preset == "ps5-pro" {
+        let pro: std::collections::BTreeMap<String, String> =
+            serde_json::from_str(include_str!("../../../src/vodka-presets.json")).unwrap();
+        graphics.vodka.extend(pro);
+    }
+    crate::game::vodka_options::write_settings(&graphics.vodka, &data)?;
+    let graphics = graphics.clone();
+    persist_settings(&launcher_settings)?;
     {
         let mut guard = state.settings.lock().unwrap();
-        *guard = launcher_settings.clone();
+        *guard = launcher_settings;
     }
-    persist_settings(&launcher_settings)?;
-
-    if let Some(vodka_path) = crate::commands::runtime::resolve_vodka_dir(
-        launcher_settings.vodka_path.as_deref(),
-        launcher_settings.game_install_path.as_deref(),
-    ) {
-        let settings_ini = vodka_path.join("settings.ini");
-        write_vodka_settings(&settings_ini, &graphics)
-            .await
-            .map_err(|e| format!("Failed to write settings: {}", e))?;
-    }
-
     Ok(graphics)
 }
 
@@ -1001,16 +985,6 @@ pub async fn reset_graphics_settings(
         *guard = launcher_settings.clone();
     }
     persist_settings(&launcher_settings)?;
-
-    if let Some(vodka_path) = crate::commands::runtime::resolve_vodka_dir(
-        launcher_settings.vodka_path.as_deref(),
-        launcher_settings.game_install_path.as_deref(),
-    ) {
-        let settings_ini = vodka_path.join("settings.ini");
-        write_vodka_settings(&settings_ini, &graphics)
-            .await
-            .map_err(|e| format!("Failed to write settings: {}", e))?;
-    }
 
     Ok(graphics)
 }
@@ -1164,15 +1138,6 @@ pub async fn get_runtimes_status(
     Ok(runtimes)
 }
 
-fn profile_cache_dir() -> PathBuf {
-    dirs::data_local_dir()
-        .unwrap_or_default()
-        .join("alt-vi")
-        .join("profiles")
-        .join("default")
-        .join("cache")
-}
-
 fn shader_prepare_marker(cache_dir: &Path) -> PathBuf {
     cache_dir.join("shaders-prepared.json")
 }
@@ -1219,14 +1184,12 @@ pub fn shader_cache_status_at(cache_dir: &Path) -> ShaderCacheStatus {
     }
 }
 
-/// True when the default profile's shader cache has been prepared/populated.
-pub fn shader_cache_ready() -> bool {
-    shader_cache_status_at(&profile_cache_dir()).ready
-}
-
 #[tauri::command]
-pub async fn get_shader_cache_status() -> Result<ShaderCacheStatus, String> {
-    Ok(shader_cache_status_at(&profile_cache_dir()))
+pub async fn get_shader_cache_status(state: State<'_, LauncherState>) -> Result<ShaderCacheStatus, String> {
+    let settings = state.settings.lock().unwrap().clone();
+    let (data, cache) = launch_profile_dirs(state.active_profile.lock().unwrap().clone());
+    let (_, cache) = crate::game::vodka_options::directories(&settings.graphics.vodka, data, cache);
+    Ok(shader_cache_status_at(&cache))
 }
 
 fn write_shader_prepare_marker(cache_dir: &Path, success: bool, total: u64) {
@@ -1359,111 +1322,6 @@ async fn detect_vodka_version(path: &Path) -> Result<String> {
     Ok("Unknown".to_string())
 }
 
-async fn parse_vodka_settings(path: &Path) -> Result<GraphicsSettings> {
-    let content = tokio::fs::read_to_string(path)
-        .await
-        .context("Failed to read settings")?;
-    let mut settings = GraphicsSettings::default();
-
-    for line in content.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
-            continue;
-        }
-        if let Some((key, value)) = line.split_once('=') {
-            let key = key.trim();
-            let value = value.trim();
-            match key {
-                "resolution" => settings.resolution = value.to_string(),
-                "fullscreen" => settings.fullscreen = value.parse().unwrap_or(settings.fullscreen),
-                "vsync" => settings.vsync = value.parse().unwrap_or(settings.vsync),
-                "upscaler" => settings.upscaler = value.to_string(),
-                "upscaler_mode" => settings.upscaler_mode = value.to_string(),
-                "frame_generation" => settings.frame_generation = value.to_string(),
-                "reflex" => settings.reflex = value.parse().unwrap_or(settings.reflex),
-                "hdr_enabled" => settings.hdr_enabled = value.parse().unwrap_or(settings.hdr_enabled),
-                "hdr_peak_brightness" => settings.hdr_peak_brightness = value.parse().unwrap_or(settings.hdr_peak_brightness),
-                "hdr_black_level" => settings.hdr_black_level = value.parse().unwrap_or(settings.hdr_black_level),
-                "hdr_brightness" => settings.hdr_brightness = value.parse().unwrap_or(settings.hdr_brightness),
-                "hdr_paper_white" => settings.hdr_hud_brightness = value.parse().unwrap_or(settings.hdr_hud_brightness),
-                "hdr_hud_brightness" => settings.hdr_hud_brightness = value.parse().unwrap_or(settings.hdr_hud_brightness),
-                "ultrawide" => settings.ultrawide = value.parse().unwrap_or(settings.ultrawide),
-                "fov" => settings.fov = value.parse().unwrap_or(settings.fov),
-                "motion_blur" => settings.motion_blur = value.parse().unwrap_or(settings.motion_blur),
-                "depth_of_field" => settings.depth_of_field = value.parse().unwrap_or(settings.depth_of_field),
-                "vignette" => settings.vignette = value.parse().unwrap_or(settings.vignette),
-                "aim_vignette" => settings.aim_vignette = value.parse().unwrap_or(settings.aim_vignette),
-                "dark_edges" => settings.dark_edges = value.parse().unwrap_or(settings.dark_edges),
-                "heat_haze" => settings.heat_haze = value.parse().unwrap_or(settings.heat_haze),
-                "ray_tracing" => settings.ray_tracing = value.parse().unwrap_or(settings.ray_tracing),
-                "ray_tracing_quality" => settings.ray_tracing_quality = value.to_string(),
-                _ => {}
-            }
-        }
-    }
-
-    Ok(settings)
-}
-
-async fn write_vodka_settings(path: &Path, settings: &GraphicsSettings) -> Result<()> {
-    let content = format!(
-        r#"# VODKA Settings - Generated by alt-VI Launcher
-resolution = {}
-fullscreen = {}
-vsync = {}
-upscaler = {}
-upscaler_mode = {}
-frame_generation = {}
-reflex = {}
-hdr_enabled = {}
-hdr_peak_brightness = {}
-hdr_black_level = {}
-hdr_brightness = {}
-hdr_paper_white = {}
-ultrawide = {}
-fov = {}
-motion_blur = {}
-depth_of_field = {}
-vignette = {}
-aim_vignette = {}
-dark_edges = {}
-heat_haze = {}
-ray_tracing = {}
-ray_tracing_quality = {}
-"#,
-        settings.resolution,
-        settings.fullscreen,
-        settings.vsync,
-        settings.upscaler,
-        settings.upscaler_mode,
-        settings.frame_generation,
-        settings.reflex,
-        settings.hdr_enabled,
-        settings.hdr_peak_brightness,
-        settings.hdr_black_level,
-        settings.hdr_brightness,
-        settings.hdr_hud_brightness,
-        settings.ultrawide,
-        settings.fov,
-        settings.motion_blur,
-        settings.depth_of_field,
-        settings.vignette,
-        settings.aim_vignette,
-        settings.dark_edges,
-        settings.heat_haze,
-        settings.ray_tracing,
-        settings.ray_tracing_quality,
-    );
-
-    if let Some(parent) = path.parent() {
-        tokio::fs::create_dir_all(parent).await.ok();
-    }
-    tokio::fs::write(path, content)
-        .await
-        .context("Failed to write settings")?;
-    Ok(())
-}
-
 async fn read_runtime_version(path: &Path) -> Result<String> {
     let version_file = path.join("version.txt");
     if version_file.exists() {
@@ -1479,6 +1337,8 @@ async fn read_runtime_version(path: &Path) -> Result<String> {
 impl Default for GraphicsSettings {
     fn default() -> Self {
         Self {
+            console_profile: String::new(),
+            vodka: Default::default(),
             resolution: "1920x1080".to_string(),
             fullscreen: true,
             vsync: false,

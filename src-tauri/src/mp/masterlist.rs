@@ -1,8 +1,7 @@
 //! alt:VI masterlist client.
 //!
-//! The server browser is locked to the alt-VI/masterlist GitHub repository:
-//! every launcher build reads `servers.json` from that repository (or the copy
-//! embedded at compile time when offline). No other masterlist is queried.
+//! The server browser reads the alt:VI masterlist endpoint and falls back
+//! to the bundled server list when the endpoint is unavailable.
 
 use std::time::Duration;
 
@@ -25,13 +24,17 @@ fn default_port() -> u16 {
 pub struct MasterlistServer {
     pub id: String,
     pub name: String,
+    #[serde(alias = "ip")]
     pub host: String,
     pub port: u16,
     pub description: String,
     pub gamemode: Option<String>,
     pub map: Option<String>,
-    #[serde(rename = "maxPlayers")]
+    #[serde(rename = "maxPlayers", alias = "max_players")]
     pub max_players: Option<u32>,
+    pub players: Option<u32>,
+    pub verified: Option<bool>,
+    #[serde(alias = "locked")]
     pub passworded: bool,
     pub region: Option<String>,
     pub tags: Vec<String>,
@@ -99,6 +102,8 @@ impl Default for MasterlistServer {
             gamemode: None,
             map: None,
             max_players: None,
+            players: None,
+            verified: None,
             passworded: false,
             region: None,
             tags: Vec::new(),
@@ -128,16 +133,17 @@ impl MasterlistServer {
             .trim_end_matches('/')
             .to_string();
         self.name = self.name.trim().to_string();
+        if self.port == 0 { self.port = default_port(); }
         if self.name.is_empty() {
             self.name = format!("{}:{}", self.host, self.port);
+        }
+        if self.port == 0 {
+            self.port = default_port();
         }
         if self.id.trim().is_empty() {
             self.id = format!("srv-{}-{}", self.host.replace(['.', ':'], "-"), self.port);
         }
         self.backend = self.normalized_backend();
-        if self.port == 0 {
-            self.port = default_port();
-        }
         !self.host.is_empty()
             && !self.host.chars().any(|c| c.is_whitespace() || c == '/' || c == '\\')
             && self.name.len() <= 96
@@ -154,18 +160,8 @@ pub struct MasterlistResponse {
     pub error: Option<String>,
 }
 
-/// Configured masterlist URL. `ALT_VI_MASTERLIST_URL` / `MASTERLIST_URL` exist
-/// only for maintainers testing a staging copy; production always uses the
-/// alt-VI/masterlist GitHub repository.
+/// The public masterlist used by every launcher installation.
 pub fn masterlist_url() -> String {
-    for var in ["ALT_VI_MASTERLIST_URL", "MASTERLIST_URL"] {
-        if let Ok(value) = std::env::var(var) {
-            let value = value.trim().to_string();
-            if !value.is_empty() {
-                return value;
-            }
-        }
-    }
     DEFAULT_MASTERLIST_URL.to_string()
 }
 
@@ -216,27 +212,10 @@ fn embedded_response(url: String, error: Option<String>) -> MasterlistResponse {
     }
 }
 
-/// Fetch the masterlist from alt-VI/masterlist. Falls back to the embedded
+/// Fetch the public masterlist endpoint. Falls back to the embedded
 /// default list (localhost:7788) on any failure so the browser is never empty.
 pub async fn fetch_masterlist() -> MasterlistResponse {
     let url = masterlist_url();
-
-    // Maintainer/testing escape hatch: file:// or a local path.
-    if let Some(path) = url.strip_prefix("file://") {
-        let path = path.trim_start_matches('/');
-        return match std::fs::read_to_string(path) {
-            Ok(text) => match parse_masterlist(&text) {
-                Ok(servers) => MasterlistResponse {
-                    source: "remote".to_string(),
-                    url,
-                    servers,
-                    error: None,
-                },
-                Err(e) => embedded_response(url, Some(e)),
-            },
-            Err(e) => embedded_response(url, Some(format!("Failed to read masterlist: {}", e))),
-        };
-    }
 
     let client = match reqwest::Client::builder()
         .timeout(Duration::from_secs(10))
@@ -266,5 +245,60 @@ pub async fn fetch_masterlist() -> MasterlistResponse {
             Some(format!("Masterlist returned HTTP {}", resp.status())),
         ),
         Err(e) => embedded_response(url, Some(format!("Failed to fetch masterlist: {}", e))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_and_normalizes_server_entries() {
+        let servers = parse_masterlist(r#"{"servers":[
+            {"host":" example.org ","name":" Example ","port":0},
+            {"host":"other.example","id":"featured","featured":true,"maxPlayers":32},
+            {"host":"duplicate.example","id":"featured"},
+            {"host":"invalid host"}
+        ]}"#).unwrap();
+        assert_eq!(servers.len(), 2);
+        assert_eq!(servers[0].id, "featured");
+        assert_eq!(servers[0].max_players, Some(32));
+        assert_eq!(servers[1].address(), "example.org:7788");
+        assert_eq!(servers[1].id, "srv-example-org-7788");
+    }
+
+    #[test]
+    fn accepts_arrays_and_rejects_non_list_documents() {
+        assert_eq!(parse_masterlist(r#"[{"host":"localhost"}]"#).unwrap().len(), 1);
+        assert!(parse_masterlist("<html>Unavailable</html>").is_err());
+        assert!(parse_masterlist(r#"{"message":"Unavailable"}"#).is_err());
+    }
+}
+
+#[cfg(test)]
+mod endpoint_tests {
+    use super::*;
+    #[test]
+    fn parses_live_endpoint_shape() {
+        let servers = parse_masterlist(r#"{"servers":[{"name":"alt:VI","ip":"2001:41d0:602:2f34:8::37de","port":15910,"players":0,"max_players":32,"version":"0.3.4","verified":false,"locked":true}]}"#).unwrap();
+        assert_eq!(servers.len(), 1);
+        assert_eq!(servers[0].address(), "[2001:41d0:602:2f34:8::37de]:15910");
+        assert_eq!(servers[0].max_players, Some(32));
+        assert!(servers[0].passworded);
+    }
+}
+
+#[cfg(test)]
+mod live_tests {
+    #[tokio::test]
+    #[ignore = "requires access to the public masterlist"]
+    async fn fetches_live_masterlist() {
+        let response = super::fetch_masterlist().await;
+        assert_eq!(response.source, "remote", "{:?}", response.error);
+        assert!(!response.servers.is_empty());
+        for server in response.servers {
+            assert!(!server.host.is_empty());
+            assert_ne!(server.port, 0);
+        }
     }
 }

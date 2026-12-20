@@ -44,7 +44,7 @@ pub async fn join_masterlist_server(
                 "'{}' runs a legacy {} backend, which is blocked by default. \
                  alt-VI only connects to alt-VI servers unless you explicitly allow legacy servers in Settings.",
                 server.name,
-                if backend == "sixm" { "SixM" } else { "VI:MP" }
+                if backend == "sixm" { "SixM" } else { "alt:VI" }
             ));
         }
     }
