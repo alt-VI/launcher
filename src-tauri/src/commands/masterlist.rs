@@ -62,7 +62,8 @@ pub async fn join_masterlist_server(
     };
     let address = custom_address(&custom);
 
-    // Upsert into the local server store and mark it active.
+    // Upsert into the local server store and mark it active. Launching still
+    // waits for server-confirmed password authentication inside launch_with_server.
     {
         let mut store = state.servers.lock().unwrap().clone();
         if let Some(existing) = store.servers.iter_mut().find(|s| s.id == custom.id) {
@@ -75,7 +76,18 @@ pub async fn join_masterlist_server(
         *state.servers.lock().unwrap() = store;
     }
 
-    launch_with_server(app, state, custom, username, character, password).await?;
+    // Ask the server to confirm the password BEFORE any game/router launch when protected.
+    launch_with_server(
+        app,
+        state,
+        custom,
+        username,
+        character,
+        password,
+        server.passworded,
+    )
+    .await?;
+
     Ok(address)
 }
 

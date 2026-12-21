@@ -445,6 +445,9 @@ fn deploy_vimp_client(
             settings.vimp_voice_output_device.clone().unwrap_or_default(),
         ),
         ("character_outfit", outfit.to_string()),
+        // Passwords come from the launcher's per-launch VIMP_PASSWORD env var,
+        // never from a persisted vimp.ini value.
+        ("password", String::new()),
     ];
     for (key, value) in updates {
         ini = upsert_ini_value(&ini, "vimp", key, &value);
@@ -508,7 +511,9 @@ pub async fn launch_multiplayer(
     }
     .ok_or_else(|| "No server selected. Pick a server from the alt:VI masterlist first.".to_string())?;
 
-    launch_with_server(app, state, server, username, character, password).await
+    let protected = server.password.as_deref().is_some_and(|p| !p.trim().is_empty())
+        || password.as_deref().is_some_and(|p| !p.trim().is_empty());
+    launch_with_server(app, state, server, username, character, password, protected).await
 }
 
 /// Launch GTA VI through the bundled VODKA layer with the alt:VI connection mod
@@ -520,7 +525,11 @@ pub async fn launch_with_server(
     username: Option<String>,
     character: Option<String>,
     password: Option<String>,
+    require_password: bool,
 ) -> Result<(), String> {
+    // One join at a time: overlapping/repeated requests are rejected and state
+    // is reset automatically when this attempt finishes, fails or is cancelled.
+    let join_guard = crate::mp::auth::begin_join(&state.join_control)?;
     let settings = state.settings.lock().unwrap().clone();
 
     let backend = crate::mp::masterlist::normalize_backend(&server.backend);
@@ -531,6 +540,18 @@ pub async fn launch_with_server(
             if backend == "sixm" { "SixM" } else { "alt:VI" },
             server.name
         ));
+    }
+
+    let password = password
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .or_else(|| server.password.as_ref().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()));
+    let protected = require_password || password.is_some();
+    if protected {
+        let pw = password.as_deref().ok_or_else(|| {
+            "This server is password protected. Enter the password to join.".to_string()
+        })?;
+        crate::mp::auth::confirm_password(&server.host, server.port, pw, &join_guard).await?;
     }
 
     let vodka_dir = runtime::resolve_vodka_dir(
@@ -585,11 +606,6 @@ pub async fn launch_with_server(
         .or_else(|| settings.character_name.clone())
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| display_name.clone());
-    let password = password
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .or_else(|| server.password.clone());
-
     let address = format_server_address(&server.host, server.port);
     write_character_profile(
         &display_name,
@@ -658,6 +674,8 @@ pub async fn launch_with_server(
         .env("ALT_VI_ONLINE_CHARACTER", &character_name);
     if let Some(pwd) = &password {
         cmd.env("VIMP_PASSWORD", pwd);
+    } else {
+        cmd.env_remove("VIMP_PASSWORD");
     }
 
     {
@@ -713,6 +731,11 @@ pub async fn connect_vimp_server(
         password,
     )
     .await
+}
+
+#[tauri::command]
+pub async fn cancel_join_auth(state: State<'_, LauncherState>) -> Result<bool, String> {
+    crate::mp::auth::cancel_join(&state.join_control)
 }
 
 #[tauri::command]

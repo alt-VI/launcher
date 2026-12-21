@@ -32,7 +32,7 @@ use commands::masterlist::{
 };
 use commands::vimp::{
     get_added_servers, add_server, update_server, remove_server, set_active_server,
-    launch_multiplayer, connect_vimp_server, disconnect_vimp,
+    launch_multiplayer, connect_vimp_server, cancel_join_auth, disconnect_vimp,
     install_vimp_resource, search_vimp_resources, open_vimp_folder, open_resources_folder,
     ServerStore,
 };
@@ -69,6 +69,7 @@ pub struct LauncherState {
     pub settings: Mutex<LauncherSettings>,
     pub active_profile: Mutex<Option<String>>,
     pub servers: Mutex<ServerStore>,
+    pub join_control: mp::auth::JoinControlHandle,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Default, Clone)]
@@ -171,6 +172,7 @@ fn main() {
             settings: Mutex::new(initial_settings),
             active_profile: Mutex::new(None),
             servers: Mutex::new(initial_servers),
+            join_control: mp::auth::new_join_control(),
         })
         .invoke_handler(tauri::generate_handler![
             // Game commands
@@ -203,6 +205,7 @@ fn main() {
             set_active_server,
             launch_multiplayer,
             connect_vimp_server,
+            cancel_join_auth,
             disconnect_vimp,
             install_vimp_resource,
             search_vimp_resources,

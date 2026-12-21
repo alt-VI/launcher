@@ -207,12 +207,13 @@ export function ServersPage() {
         }) as HTMLInputElement
       : null;
 
+    const isJoining = joiningId === server.id;
     const joinBtn = createElement(
       'button',
-      { class: 'btn btn-primary btn-sm join-btn' },
-      joiningId === server.id ? 'Joining...' : 'Join',
+      { class: `btn ${isJoining ? 'btn-secondary' : 'btn-primary'} btn-sm join-btn` },
+      isJoining ? 'Cancel' : 'Join',
     ) as HTMLButtonElement;
-    joinBtn.disabled = joiningId !== null || (legacy && !allowed);
+    joinBtn.disabled = (joiningId !== null && !isJoining) || (legacy && !allowed);
 
     const badges: HTMLElement[] = [];
     if (server.featured) badges.push(createElement('span', { class: 'badge badge-accent' }, 'Featured'));
@@ -284,6 +285,15 @@ export function ServersPage() {
 
     joinBtn.addEventListener('click', async (e) => {
       e.stopPropagation();
+      if (joiningId === server.id) {
+        try {
+          await window.__TAURI__.invoke('cancel_join_auth');
+          notify('Cancelling', 'Cancelling the server password check...', 'info');
+        } catch (err: any) {
+          notify('Cancel Failed', String(err?.message || err), 'error');
+        }
+        return;
+      }
       if (joiningId) return;
       if (legacy && !allowLegacy()) {
         notify(

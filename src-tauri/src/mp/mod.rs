@@ -1,6 +1,7 @@
 //! Multiplayer integration
 
 pub mod masterlist;
+pub mod auth;
 pub mod vimp;
 pub mod sixm;
 pub mod types;
