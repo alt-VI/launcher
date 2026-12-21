@@ -26,7 +26,7 @@ interface MasterlistServer {
 }
 
 interface MasterlistResponse {
-  source: 'remote' | 'embedded' | string;
+  source: 'remote' | string;
   url: string;
   servers: MasterlistServer[];
   error?: string | null;
@@ -404,9 +404,7 @@ async function refreshMasterlist(showToast = false) {
       const resp = await window.__TAURI__.invoke('get_masterlist') as MasterlistResponse;
       currentResponse = resp;
       setSource(resp);
-      if (resp.source !== 'remote' && resp.error) {
-        notify('Masterlist Offline', `${resp.error}. Showing the built-in default server (localhost:7788).`, 'warning');
-      } else if (showToast) {
+      if (showToast) {
         const hidden = resp.servers.filter(isLegacy).length;
         const hiddenNote = hidden > 0 && !allowLegacy() ? ` (${hidden} legacy blocked)` : '';
         notify('Masterlist Updated', `${resp.servers.length} server${resp.servers.length === 1 ? '' : 's'} loaded from masterlist.altvi.dpdns.org/servers${hiddenNote}.`, 'success');
@@ -414,7 +412,7 @@ async function refreshMasterlist(showToast = false) {
     } catch (err: any) {
       console.error('Failed to fetch masterlist:', err);
       currentResponse = {
-        source: 'embedded',
+        source: 'error',
         url: MASTERLIST_URL,
         servers: [],
         error: String(err?.message || err),

@@ -365,10 +365,9 @@ impl SixMClient {
     // ========================================================================
 
     pub async fn fetch_server_list(&self) -> Result<Vec<SixMServer>> {
-        let response = crate::mp::masterlist::fetch_masterlist().await;
-        if let Some(error) = response.error {
-            anyhow::bail!("{}", error);
-        }
+        let response = crate::mp::masterlist::fetch_masterlist()
+            .await
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
         let servers: Vec<SixMServer> = response.servers.into_iter()
             .filter(|s| s.normalized_backend() == "sixm")
             .map(|s| SixMServer {

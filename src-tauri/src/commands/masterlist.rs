@@ -7,17 +7,20 @@ use crate::commands::vimp::{launch_with_server, persist_server_store, CustomServ
 use crate::mp::masterlist::{fetch_masterlist, MasterlistResponse, MasterlistServer};
 use crate::LauncherState;
 
-/// Return the servers listed in alt-VI/masterlist (`servers.json`). Falls back
-/// to the copy embedded in this binary when offline.
+/// Return the servers listed in alt-VI/masterlist (`servers.json`).
+/// There is no offline fallback: if the endpoint is unreachable, the error is
+/// returned and shown to the user.
 #[tauri::command]
 pub async fn get_masterlist() -> Result<MasterlistResponse, String> {
-    Ok(fetch_masterlist().await)
+    fetch_masterlist().await
 }
 
 /// Force-refresh the masterlist from alt-VI/masterlist.
+/// There is no offline fallback: if the endpoint is unreachable, the error is
+/// returned and shown to the user.
 #[tauri::command]
 pub async fn refresh_masterlist() -> Result<MasterlistResponse, String> {
-    Ok(fetch_masterlist().await)
+    fetch_masterlist().await
 }
 
 /// Join a server selected from the alt:VI masterlist. Registers the entry in

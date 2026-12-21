@@ -68,10 +68,9 @@ impl VimpClient {
     }
     
     pub async fn fetch_server_list(&self) -> Result<Vec<Server>> {
-        let response = crate::mp::masterlist::fetch_masterlist().await;
-        if let Some(error) = response.error {
-            anyhow::bail!("{}", error);
-        }
+        let response = crate::mp::masterlist::fetch_masterlist()
+            .await
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
         Ok(response.servers.into_iter()
             .filter(|s| s.normalized_backend() == "vimp")
             .map(|s| Server {

@@ -19,9 +19,12 @@ https://masterlist.altvi.dpdns.org/servers
 
 The URL is compiled into `alt-vi-launcher.exe` (`DEFAULT_MASTERLIST_URL` in
 `launcher-src/src-tauri/src/mp/masterlist.rs`). The server browser is **locked**
-to this single source; entries from `masterlist.vimp.app`, local "add server"
+to this single source; entries from any other list are
 forms, or any other list are not displayed. The launcher's own servers page
 only ever lists what this endpoint returns, fetched dynamically at runtime.
+
+There is **no offline fallback**: if the masterlist endpoint is unreachable,
+the launcher reports the failure and shows no servers.
 
 For maintainer testing, set `ALT_VI_MASTERLIST_URL` to an `http(s)://` URL or a
 `file:///` path.
