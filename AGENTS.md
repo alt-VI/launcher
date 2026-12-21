@@ -78,3 +78,20 @@ pnpm run build
 - Branch: `develop` (work here), PRs target `develop`
 - Remote: `origin` = `github.com/alt-VI/launcher`
 - Working tree should be clean before starting work
+
+## Tags & Releases
+
+All git tags and GitHub release drafts must be created from the **alt:VI organization** (`alt-VI`) or the **alt:VI Bot**, not from a personal account. Commits retain the original author's identity (for example `justmat3j + Nemotron` or `<git user> + <model name>`).
+
+**Before creating a tag or release:**
+
+1. Verify `gh` is authenticated with org-level access to `alt-VI` (or use the alt:VI Bot token).
+2. Create the tag locally with the org identity:
+   ```bash
+   git tag -a vX.Y.Z -m "Release vX.Y.Z"
+   git push origin vX.Y.Z
+   ```
+3. Create the GitHub release as a **draft** from the org context, not published.
+4. Never use `gh release create` with a personal account for tags/releases on `alt-VI` repos.
+
+If org-level `gh` auth is not available, pause and ask for credentials before tagging or releasing.
