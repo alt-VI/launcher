@@ -4,7 +4,6 @@ import { PlayPage } from '../pages/PlayPage';
 import { CharacterPage } from '../pages/CharacterPage';
 import { VimpPage } from '../pages/VimpPage';
 import { ModsPage } from '../pages/ModsPage';
-import { SavesPage } from '../pages/SavesPage';
 import { SettingsPage } from '../pages/SettingsPage';
 
 export function MainContent() {
@@ -13,7 +12,6 @@ export function MainContent() {
     CharacterPage(),
     VimpPage(),
     ModsPage(),
-    SavesPage(),
     SettingsPage(),
   ]);
   

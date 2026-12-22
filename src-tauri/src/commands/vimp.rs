@@ -546,6 +546,7 @@ pub async fn launch_with_server(
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .or_else(|| server.password.as_ref().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()));
+
     let protected = require_password || password.is_some();
     if protected {
         let pw = password.as_deref().ok_or_else(|| {
@@ -553,6 +554,11 @@ pub async fn launch_with_server(
         })?;
         crate::mp::auth::confirm_password(&server.host, server.port, pw, &join_guard).await?;
     }
+
+    // Reachability handshake: the launcher sends `Hello` on port 15911
+    // (a port different from the game port) and the server replies `Hello`.
+    // This confirms the server is reachable before we launch the game.
+    crate::mp::auth::confirm_hello(&server.host, crate::mp::auth::HELLO_PORT).await?;
 
     let vodka_dir = runtime::resolve_vodka_dir(
         settings.vodka_path.as_deref(),
@@ -635,7 +641,7 @@ pub async fn launch_with_server(
     let _ = std::fs::create_dir_all(&data_dir);
     let _ = std::fs::create_dir_all(&cache_dir);
 
-    let use_wrapper = vimp_bundle.asi.is_none() && vimp_bundle.exe.is_some();
+    let use_wrapper = vimp_bundle.exe.is_some();
     let mut cmd = if let Some(vimp_exe) = vimp_bundle.exe.as_ref().filter(|_| use_wrapper) {
         // Bundled VI:MP CLI installs the client for the session and starts VODKA.
         let mut cmd = tokio::process::Command::new(vimp_exe);
@@ -647,7 +653,11 @@ pub async fn launch_with_server(
             .arg(&game_exe)
             .arg("--name")
             .arg(&display_name)
-            .arg("--freeroam");
+            .arg("--freeroam")
+            .arg("--data")
+            .arg(&data_dir)
+            .arg("--cache")
+            .arg(&cache_dir);
         if let Some(pwd) = &password {
             cmd.arg("--password").arg(pwd);
         }
@@ -664,7 +674,9 @@ pub async fn launch_with_server(
     if !use_wrapper && crate::game::vodka_options::skip_intro(&settings.graphics.vodka) { cmd.arg("--").arg("-skipToIIS"); }
     cmd.env("LARP_DATA_DIR", &data_dir)
         .env("LARP_CACHE_DIR", &cache_dir)
+        .env("VIMP_ONLINE_DATA_DIR", cache_dir.join("online-session"))
         .env("VIMP_SERVER", &address)
+        .env("VIMP_NO_SAVE", "1")
         .env("VIMP_NAME", &display_name)
         .env("VIMP_FREEROAM", "1")
         .env("VIMP_CHARACTER", &character_name)

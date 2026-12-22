@@ -19,6 +19,13 @@ const AUTH_CHECK: u8 = 26;
 const AUTH_REPLY: u8 = 27;
 pub const AUTH_TIMEOUT: Duration = Duration::from_secs(60);
 
+pub const HELLO_PORT: u16 = 15911;
+const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Simple plaintext "Hello" handshake that replaces the timed-out password
+/// preflight. The launcher sends `Hello` and the server replies `Hello`.
+const HELLO_MSG: &[u8] = b"Hello";
+
 /// Shared join/auth in-flight state stored on `LauncherState`.
 #[derive(Default)]
 pub struct JoinControl {
@@ -92,6 +99,10 @@ fn password_hash_hex(password: &str) -> String {
 
 fn auth_check_packet(password: &str) -> Vec<u8> {
     let hash = password_hash_hex(password);
+    // Wire format matches the server's Msg::decode for AUTH_CHECK:
+    //   [V][M][AUTH_CHECK][len u8][raw hex hash bytes...]
+    // The server's R::bytes() reads a length byte then N bytes, so we must
+    // include the length prefix (64 for a SHA-256 hex digest).
     let mut packet = Vec::with_capacity(3 + 1 + hash.len());
     packet.extend_from_slice(&MAGIC);
     packet.push(AUTH_CHECK);
@@ -215,6 +226,50 @@ async fn confirm_inner(
                 }
             }
             Ok(Err(e)) => return Err(format!("Authentication connection failed: {}", e)),
+            Err(_) => {}
+        }
+    }
+}
+
+/// Simple "Hello" handshake that replaces the timed-out password preflight.
+///
+/// The launcher sends a plaintext `Hello` datagram to `host:HELLO_PORT` and
+/// waits for the server to reply `Hello`. No password is sent or checked; this
+/// is just a reachability handshake so a join is not blocked by a silent
+/// password check on a different port.
+pub async fn confirm_hello(host: &str, port: u16) -> Result<(), String> {
+    let deadline = Instant::now() + HELLO_TIMEOUT;
+    let host_clean = host.trim().trim_start_matches('[').trim_end_matches(']');
+    let mut addrs = timeout(Duration::from_secs(10), lookup_host((host_clean, port)))
+        .await
+        .map_err(|_| "Could not resolve the server address (timed out).".to_string())?
+        .map_err(|e| format!("Could not resolve the server address: {}", e))?;
+    let addr = addrs.next().ok_or_else(|| "Could not resolve the server address.".to_string())?;
+
+    let bind_addr = if addr.is_ipv6() { "[::]:0" } else { "0.0.0.0:0" };
+    let socket = UdpSocket::bind(bind_addr)
+        .await
+        .map_err(|e| format!("Could not open the hello socket: {}", e))?;
+    socket
+        .connect(addr)
+        .await
+        .map_err(|e| format!("Could not reach the server: {}", e))?;
+
+    let mut buf = [0u8; 2048];
+    loop {
+        let now = Instant::now();
+        if now >= deadline {
+            return Err("The server did not reply with Hello within 10 seconds (timed out).".to_string());
+        }
+        socket.send(HELLO_MSG).await.map_err(|e| format!("Could not send hello: {}", e))?;
+        let wait = deadline.saturating_duration_since(now).min(Duration::from_millis(100));
+        match timeout(wait, socket.recv(&mut buf)).await {
+            Ok(Ok(n)) => {
+                if &buf[..n] == HELLO_MSG {
+                    return Ok(());
+                }
+            }
+            Ok(Err(e)) => return Err(format!("Hello connection failed: {}", e)),
             Err(_) => {}
         }
     }

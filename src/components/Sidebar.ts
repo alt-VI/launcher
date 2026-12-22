@@ -6,7 +6,6 @@ const NAV_ITEMS = [
   { id: 'character', label: 'Character', icon: 'user', wip: true },
   { id: 'online', label: 'Online', icon: 'globe' },
   { id: 'mods', label: 'Mods', icon: 'puzzle' },
-  { id: 'saves', label: 'Saves', icon: 'database' },
   { id: 'settings', label: 'Settings', icon: 'settings' },
 ];
 

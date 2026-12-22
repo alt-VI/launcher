@@ -792,6 +792,10 @@ pub async fn launch_game(
     let _ = std::fs::create_dir_all(&cache_dir);
     cmd.env("LARP_DATA_DIR", &data_dir);
     cmd.env("LARP_CACHE_DIR", &cache_dir);
+    // Single-player is the only place the game may write saves; never inherit an online session marker.
+    cmd.env_remove("VIMP_SERVER");
+    cmd.env_remove("VIMP_NO_SAVE");
+    cmd.env_remove("VIMP_ONLINE_DATA_DIR");
 
     let mut child = cmd
         .spawn()
