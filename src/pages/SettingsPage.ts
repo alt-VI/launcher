@@ -120,10 +120,10 @@ export function SettingsPage() {
     // Game & Runtime Tab
     createElement('div', { class: 'tab-content', id: 'tab-game' }, [
       createElement('div', { class: 'settings-section' }, [
-        createElement('h2', { class: 'settings-section-title' }, 'GTA VI Installation'),
+        createElement('h2', { class: 'settings-section-title' }, 'Game Installation'),
         createElement('div', { class: 'card' }, [
           createElement('div', { class: 'card-content' }, [
-            createElement('p', { class: 'text-muted mb-4' }, 'The runtime, multiplayer client and server tools are built into alt:VI. Only the GTA VI game folder needs to be located.'),
+            createElement('p', { class: 'text-muted mb-4' }, 'The runtime, multiplayer client and server tools are built into alt:VI. Only the game folder needs to be located.'),
             createElement('div', { class: 'flex items-center gap-4 mb-4' }, [
               createElement('div', {
                 class: `status-indicator ${gameStore.state.status.installed ? 'online' : 'offline'}`,
@@ -131,9 +131,9 @@ export function SettingsPage() {
               }, []),
               createElement('div', {}, [
                 createElement('div', { class: 'font-medium', id: 'settings-game-status' },
-                  gameStore.state.status.installed ? 'GTA VI Found' : 'GTA VI Not Found'),
+                  gameStore.state.status.installed ? 'Game Found' : 'Game Not Found'),
                 createElement('div', { class: 'text-sm text-muted', id: 'settings-game-path' },
-                  gameStore.state.status.path || 'Use Auto-Detect or Browse to locate GTA VI'),
+                  gameStore.state.status.path || 'Use Auto-Detect or Browse to locate the game'),
               ]),
             ]),
             createElement('div', { class: 'flex gap-3' }, [
@@ -436,7 +436,7 @@ export function SettingsPage() {
               ]),
             ]),
             createElement('div', { class: 'text-sm text-muted space-y-1' }, [
-              createElement('div', {}, 'A unified launcher for GTA VI multiplayer'),
+              createElement('div', {}, 'A unified launcher for alt:VI multiplayer'),
               createElement('div', {}, 'One runtime, one server browser, one character system'),
               createElement('div', {}, 'Built with Tauri, Rust, and TypeScript'),
             ]),
@@ -528,7 +528,7 @@ export function SettingsPage() {
       updateGameUI(status);
       notifications.add({
         title: 'Game Found',
-        message: status.path || 'GTA VI installation detected',
+        message: status.path || 'Game installation detected',
         level: 'success',
       });
     } catch (e: any) {
@@ -543,7 +543,7 @@ export function SettingsPage() {
   
   page.querySelector('#browse-game')?.addEventListener('click', async () => {
     try {
-      const path = await window.__TAURI__.invoke('select_folder', { title: 'Select GTA VI Installation Directory' });
+      const path = await window.__TAURI__.invoke('select_folder', { title: 'Select Game Installation Directory' });
       if (path) {
         // Persist and wait before asking the backend to detect from the saved path.
         await settingsStore.updateSetting('game_install_path', path);
@@ -914,8 +914,8 @@ export function SettingsPage() {
       dot.classList.toggle('offline', !online);
     };
 
-    setText('settings-game-status', status.installed ? 'GTA VI Found' : 'GTA VI Not Found');
-    setText('settings-game-path', status.path || 'Use Auto-Detect or Browse to locate GTA VI');
+    setText('settings-game-status', status.installed ? 'Game Found' : 'Game Not Found');
+    setText('settings-game-path', status.path || 'Use Auto-Detect or Browse to locate the game');
     setDot('settings-game-dot', !!status.installed);
     setText('settings-vodka-status', status.vodka_installed ? 'Built-in alt:VI Runtime Ready' : 'Built-in alt:VI Runtime Unavailable');
     setText('settings-vodka-path', status.vodka_path || 'Bundled with alt-VI');

@@ -311,7 +311,7 @@ pub async fn prepare_shaders(
 
     let game_dir = crate::commands::runtime::find_game_dir(settings.game_install_path.as_deref())
         .ok_or_else(|| {
-            "GTA VI installation was not found automatically. Select your GTA VI folder in Settings once."
+            "Game installation was not found automatically. Select your game folder in Settings once."
                 .to_string()
         })?;
     if settings.game_install_path.as_deref() != Some(game_dir.to_string_lossy().as_ref()) {
@@ -638,12 +638,6 @@ pub async fn detect_game_installation(
     // 3. Known fallback locations
     if found.is_none() {
         let candidates: Vec<PathBuf> = vec![
-            dirs::data_dir()
-                .unwrap_or_default()
-                .join("Steam")
-                .join("steamapps")
-                .join("common")
-                .join("Grand Theft Auto VI"),
             dirs::data_local_dir()
                 .unwrap_or_default()
                 .join("larp")
@@ -658,7 +652,7 @@ pub async fn detect_game_installation(
     }
 
     let path = found.ok_or_else(|| {
-        "Game installation not found. Use Browse in Settings to select your GTA VI folder."
+        "Game installation not found. Use Browse in Settings to select your game folder."
             .to_string()
     })?;
 
@@ -757,7 +751,7 @@ pub async fn launch_game(
             crate::commands::runtime::find_game_dir(settings.game_install_path.as_deref())
                 .map(|p| p.to_string_lossy().to_string())
         })
-        .ok_or_else(|| "GTA VI installation was not found. Locate the game folder in Settings.".to_string())?;
+        .ok_or_else(|| "Game installation was not found. Locate the game folder in Settings.".to_string())?;
 
     if settings.graphics.vodka.get("launch.auto_runtimes").map(String::as_str) == Some("on")
         && !runtimes_all_installed(Some(&vodka_dir)) {
@@ -836,7 +830,7 @@ pub async fn prepare_game_profile(
             crate::commands::runtime::find_game_dir(settings.game_install_path.as_deref())
                 .map(|p| p.to_string_lossy().to_string())
         })
-        .ok_or_else(|| "GTA VI installation was not found.".to_string())?;
+        .ok_or_else(|| "Game installation was not found.".to_string())?;
     let vodka_path = crate::commands::runtime::resolve_vodka_dir(
         settings.vodka_path.as_deref(),
         settings.game_install_path.as_deref(),

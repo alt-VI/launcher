@@ -32,7 +32,7 @@ pub async fn detect_game_installations() -> Result<Vec<GameInstallation>> {
     }
     
     // Steam
-    if let Some(steam_path) = find_steam_installation().await {
+    for steam_path in find_steam_installations().await {
         if let Some(install) = validate_game_installation(&steam_path, GameSource::Steam).await {
             installations.push(install);
         }
@@ -60,25 +60,31 @@ async fn find_windows_store_packages() -> Option<Vec<PathBuf>> {
     let entries = std::fs::read_dir(&packages_dir).ok()?;
     
     for entry in entries.flatten() {
-        let name = entry.file_name().to_string_lossy().to_string();
-        if name.contains("RockstarGames") && name.contains("GTAVI") {
-            let system_app_data = entry.path().join("SystemAppData").join("wgs");
-            if system_app_data.exists() {
-                packages.push(system_app_data);
-            }
+        // Any store package with a wgs folder is a candidate; validation below
+        // checks for the game's own files, so no publisher or game name is needed.
+        let system_app_data = entry.path().join("SystemAppData").join("wgs");
+        if system_app_data.exists() {
+            packages.push(system_app_data);
         }
     }
     
     if packages.is_empty() { None } else { Some(packages) }
 }
 
-async fn find_steam_installation() -> Option<PathBuf> {
-    let steam_path = dirs::data_dir()?.join("Steam").join("steamapps").join("common").join("Grand Theft Auto VI");
-    if steam_path.exists() {
-        Some(steam_path)
-    } else {
-        None
-    }
+async fn find_steam_installations() -> Vec<PathBuf> {
+    // Scan the Steam library folder instead of naming the game; validation below
+    // checks for the game's own files.
+    let Some(common) = dirs::data_dir().map(|d| d.join("Steam").join("steamapps").join("common")) else {
+        return Vec::new();
+    };
+    let Ok(entries) = std::fs::read_dir(&common) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .collect()
 }
 
 async fn find_custom_paths() -> Vec<PathBuf> {

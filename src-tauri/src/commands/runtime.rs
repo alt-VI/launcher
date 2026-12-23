@@ -544,7 +544,7 @@ pub fn resolve_sixm_exe() -> Option<PathBuf> {
     None
 }
 
-/// Find the GTA VI installation from common locations without persisting.
+/// Find the game installation from common locations without persisting.
 pub fn find_game_dir(configured: Option<&str>) -> Option<PathBuf> {
     let is_game = |p: &Path| {
         p.join("game_scarlett_master.exe").exists()
@@ -574,16 +574,26 @@ pub fn find_game_dir(configured: Option<&str>) -> Option<PathBuf> {
         }
     }
     if let Some(data) = dirs::data_dir() {
-        push(data.join("Steam").join("steamapps").join("common").join("Grand Theft Auto VI"));
-        push(data.join("Steam").join("steamapps").join("common").join("GTA VI"));
-        push(data.join("Epic").join("GTAVI"));
+        // Scan the Steam and Epic library folders for the game instead of naming it.
+        for library in [
+            data.join("Steam").join("steamapps").join("common"),
+            data.join("Epic"),
+        ] {
+            if let Ok(entries) = std::fs::read_dir(&library) {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    if path.is_dir() {
+                        push(path);
+                    }
+                }
+            }
+        }
     }
     if let Some(local) = dirs::data_local_dir() {
         push(local.join("larp").join("data"));
     }
     for root in bundle_roots() {
         push(root.join("game"));
-        push(root.join("GTAVI"));
         push(root);
     }
     candidates.into_iter().find(|p| is_game(p))

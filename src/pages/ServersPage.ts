@@ -321,7 +321,7 @@ export function ServersPage() {
         }) as string;
         notify(
           'Connecting',
-          `Launching GTA VI with the alt:VI connection module - joining ${server.name} (${address}) as ${character}.`,
+          `Launching the game with the alt:VI connection module - joining ${server.name} (${address}) as ${character}.`,
           'success',
         );
       } catch (err: any) {

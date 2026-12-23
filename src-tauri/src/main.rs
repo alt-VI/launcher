@@ -1,4 +1,4 @@
-//! alt-VI Launcher - Unified launcher for GTA VI multiplayer
+//! alt-VI Launcher - Unified launcher for alt:VI multiplayer
 //!
 //! Combines:
 //! - VODKA: High-performance Xbox Series compatibility layer
@@ -281,7 +281,7 @@ fn main() {
                 Err(e) => tracing::error!("Failed to provision embedded runtime: {}", e),
             }
 
-            // Auto-locate GTA VI once and persist the path. The user is never
+            // Auto-locate the game once and persist the path. The user is never
             // asked for VODKA, VI:MP or SixM folders - those are bundled.
             {
                 let state = app.state::<LauncherState>();

@@ -87,7 +87,7 @@ pub async fn select_game_directory(app: AppHandle) -> Result<Option<String>, Str
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
         .file()
-        .set_title("Select GTA VI Installation Directory")
+        .set_title("Select Game Installation Directory")
         .pick_folder(move |result| {
             let _ = tx.send(result.map(|p| p.to_string()));
         });

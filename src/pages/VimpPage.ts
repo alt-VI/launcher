@@ -297,7 +297,7 @@ function serverCard(server: MasterlistServer): HTMLElement {
         }) as string;
         notify(
           'Connecting',
-          `Launching GTA VI with the alt:VI connection module - joining ${server.name} (${address}) as ${character}.`,
+          `Launching the game with the alt:VI connection module - joining ${server.name} (${address}) as ${character}.`,
           'success',
         );
       } catch (err: any) {
@@ -431,7 +431,7 @@ async function refreshMasterlist(showToast = false) {
     createElement('div', { class: 'page-header' }, [
       createElement('div', {}, [
         createElement('h1', { class: 'page-title' }, 'Online'),
-        createElement('p', { class: 'page-subtitle' }, 'Multiplayer mod for GTA VI - Lua scripting, voice chat, resources'),
+        createElement('p', { class: 'page-subtitle' }, 'Multiplayer mod - Lua scripting, voice chat, resources'),
       ]),
     ]),
     
@@ -779,7 +779,7 @@ async function refreshMasterlist(showToast = false) {
       });
       notifications.add({
         title: 'Connecting',
-        message: `Launching GTA VI with the alt:VI connection module and joining ${server.name} as ${character}...`,
+        message: `Launching the game with the alt:VI connection module and joining ${server.name} as ${character}...`,
         level: 'success',
       });
     } catch (e: any) {

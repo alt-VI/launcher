@@ -516,7 +516,7 @@ pub async fn launch_multiplayer(
     launch_with_server(app, state, server, username, character, password, protected).await
 }
 
-/// Launch GTA VI through the bundled VODKA layer with the alt:VI connection mod
+/// Launch the game through the bundled VODKA layer with the alt:VI connection mod
 /// active and auto-connect to `server`. Used for both local and masterlist joins.
 pub async fn launch_with_server(
     app: AppHandle,
@@ -585,7 +585,7 @@ pub async fn launch_with_server(
                 .map(|p| p.to_string_lossy().to_string())
         })
         .ok_or_else(|| {
-            "GTA VI installation was not found. Use Auto-Detect or Browse in Settings.".to_string()
+            "Game installation was not found. Use Auto-Detect or Browse in Settings.".to_string()
         })?;
     let game_exe = PathBuf::from(&game_path).join("game_scarlett_master.exe");
     if !game_exe.is_file() {

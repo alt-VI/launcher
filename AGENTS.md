@@ -49,10 +49,10 @@ pnpm run build
 |---------|---------|
 | `get_masterlist` | Fetch server list from masterlist |
 | `join_masterlist_server` | Join a server from the masterlist |
-| `launch_multiplayer` | Launch GTA VI with VI:MP/SixM |
+| `launch_multiplayer` | Launch the game with VI:MP/SixM |
 | `connect_vimp_server` | Connect to a VI:MP server directly |
 | `get_settings` / `save_settings` | Read/write launcher settings |
-| `select_game_directory` | Pick GTA VI install path |
+| `select_game_directory` | Pick the game install path |
 | `add_server` / `remove_server` | Manage custom servers |
 
 ## Agent Responsibilities (Launcher Frontend)

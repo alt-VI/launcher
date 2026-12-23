@@ -26,7 +26,7 @@ export function PlayPage() {
     createElement('div', { class: 'page-header' }, [
       createElement('div', {}, [
         createElement('h1', { class: 'page-title' }, 'alt:VI'),
-        createElement('p', { class: 'page-subtitle' }, 'GTA VI multiplayer - everything is bundled. Three clicks and you are in.'),
+        createElement('p', { class: 'page-subtitle' }, 'alt:VI multiplayer - everything is bundled. Three clicks and you are in.'),
       ]),
     ]),
   );
@@ -203,7 +203,7 @@ export function PlayPage() {
         createElement('div', { class: 'flow-step-num', id: 'step-play-num' }, '3'),
         createElement('div', {}, [
           createElement('h2', { class: 'card-title' }, 'Play / Multiplayer'),
-          createElement('div', { class: 'text-sm text-muted' }, 'Launch GTA VI singleplayer, or open the alt:VI server browser and auto-connect.'),
+          createElement('div', { class: 'text-sm text-muted' }, 'Launch the game singleplayer, or open the alt:VI server browser and auto-connect.'),
         ]),
       ]),
       createElement('div', { class: 'flow-step-body' }, [
@@ -477,7 +477,7 @@ export function PlayPage() {
       await window.__TAURI__.invoke('launch_game');
       notifications.add({
         title: 'Launching Singleplayer',
-        message: 'GTA VI is starting through the bundled alt:VI runtime...',
+        message: 'The game is starting through the bundled alt:VI runtime...',
         level: 'success',
       });
     } catch (e: any) {
@@ -501,14 +501,14 @@ export function PlayPage() {
       if (!result?.success) {
         throw new Error('Shader warmup finished with errors. See Settings > Logs for details.');
       }
-      setPlayWarmupProgress(100, 'Shader cache warm. Launching GTA VI...', 'complete');
+      setPlayWarmupProgress(100, 'Shader cache warm. Launching the game...', 'complete');
       const status = await window.__TAURI__.invoke('get_game_status');
       gameStore.updateStatus(status);
       await persistIdentity();
       await window.__TAURI__.invoke('launch_game');
       notifications.add({
         title: 'Shader Warmup Complete',
-        message: 'The shader cache is warm and GTA VI is starting - expect smoother gameplay.',
+        message: 'The shader cache is warm and the game is starting - expect smoother gameplay.',
         level: 'success',
       });
     } catch (e: any) {
@@ -581,7 +581,7 @@ export function PlayPage() {
 
     setText('launch-btn-label', playBusy ? 'Preparing...' : status.running ? 'Game Running' : 'Play Singleplayer');
     if (!status.installed) {
-      setText('play-status', 'GTA VI was not found automatically. Use Detect Game or choose your GTA VI folder in Settings.');
+      setText('play-status', 'The game was not found automatically. Use Detect Game or choose your game folder in Settings.');
     } else if (!runtimeReady) {
       setText('play-status', 'Bundled alt:VI runtime is not available in this build.');
     } else if (status.running) {
