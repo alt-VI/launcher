@@ -24,9 +24,30 @@
     document.documentElement.setAttribute('data-alt-vi', 'true');
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', inject);
-  } else {
-    inject();
+  function rebrandText(root) {
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    var node;
+    while ((node = walker.nextNode())) {
+      var parent = node.parentElement;
+      if (!parent || parent.closest('script, style, textarea, input, code, pre, [contenteditable]')) continue;
+      if (/VI:MP/i.test(node.nodeValue)) node.nodeValue = node.nodeValue.replace(/VI:MP/gi, 'alt:VI');
+    }
   }
+
+  function start() {
+    inject();
+    rebrandText(document.body);
+    new MutationObserver(function (records) {
+      records.forEach(function (record) {
+        if (record.type === 'characterData' && record.target.parentElement) rebrandText(record.target.parentElement);
+        record.addedNodes.forEach(function (node) {
+          if (node.nodeType === 1) rebrandText(node);
+          else if (node.nodeType === 3 && node.parentElement) rebrandText(node.parentElement);
+        });
+      });
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
 })();

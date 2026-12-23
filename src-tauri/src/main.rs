@@ -1,4 +1,4 @@
-//! alt-VI Launcher - Unified launcher for GTA VI multiplayer
+//! alt-VI Launcher - Unified launcher for alt:VI multiplayer
 //!
 //! Combines:
 //! - VODKA: High-performance Xbox Series compatibility layer
@@ -25,16 +25,16 @@ use commands::game::{
     get_game_status, detect_game_installation, detect_vodka_installation, launch_game,
     prepare_game_profile, get_graphics_settings, set_graphics_settings, get_runtimes_status,
     install_runtime, verify_vodka_installation, verify_installation, apply_graphics_preset,
-    reset_graphics_settings, run_get_runtimes, prepare_shaders,
+    reset_graphics_settings, run_get_runtimes, prepare_shaders, get_shader_cache_status,
 };
 use commands::masterlist::{
     get_masterlist, refresh_masterlist, join_masterlist_server, get_runtime_layout,
 };
 use commands::vimp::{
     get_added_servers, add_server, update_server, remove_server, set_active_server,
-    launch_multiplayer, connect_vimp_server, disconnect_vimp,
+    launch_multiplayer, connect_vimp_server, cancel_join_auth, disconnect_vimp,
     install_vimp_resource, search_vimp_resources, open_vimp_folder, open_resources_folder,
-    create_vimp_server_config, start_vimp_server, ServerStore,
+    ServerStore,
 };
 use commands::settings::{
     get_settings, save_settings, reset_settings, select_game_directory, get_system_resources,
@@ -59,7 +59,7 @@ use commands::characters::{
 use commands::clothing::{
     get_clothing_database, get_clothing_piece, get_clothing_piece_by_hash,
     list_clothing_pieces, list_clothing_categories, list_clothing_piece_types,
-    validate_clothing_item,
+    validate_clothing_item, get_clothing_cache_status, prepare_clothing_outfit_cache,
 };
 
 #[derive(Default)]
@@ -69,6 +69,7 @@ pub struct LauncherState {
     pub settings: Mutex<LauncherSettings>,
     pub active_profile: Mutex<Option<String>>,
     pub servers: Mutex<ServerStore>,
+    pub join_control: mp::auth::JoinControlHandle,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Default, Clone)]
@@ -171,6 +172,7 @@ fn main() {
             settings: Mutex::new(initial_settings),
             active_profile: Mutex::new(None),
             servers: Mutex::new(initial_servers),
+            join_control: mp::auth::new_join_control(),
         })
         .invoke_handler(tauri::generate_handler![
             // Game commands
@@ -189,6 +191,7 @@ fn main() {
             reset_graphics_settings,
             run_get_runtimes,
             prepare_shaders,
+            get_shader_cache_status,
             // alt:VI masterlist commands (server browser)
             get_masterlist,
             refresh_masterlist,
@@ -202,13 +205,12 @@ fn main() {
             set_active_server,
             launch_multiplayer,
             connect_vimp_server,
+            cancel_join_auth,
             disconnect_vimp,
             install_vimp_resource,
             search_vimp_resources,
             open_vimp_folder,
             open_resources_folder,
-            create_vimp_server_config,
-            start_vimp_server,
             // Settings commands
             get_settings,
             save_settings,
@@ -255,6 +257,8 @@ fn main() {
             list_clothing_categories,
             list_clothing_piece_types,
             validate_clothing_item,
+            get_clothing_cache_status,
+            prepare_clothing_outfit_cache,
             // Mod commands
             get_installed_mods,
             open_mods_folder,
@@ -277,7 +281,7 @@ fn main() {
                 Err(e) => tracing::error!("Failed to provision embedded runtime: {}", e),
             }
 
-            // Auto-locate GTA VI once and persist the path. The user is never
+            // Auto-locate the game once and persist the path. The user is never
             // asked for VODKA, VI:MP or SixM folders - those are bundled.
             {
                 let state = app.state::<LauncherState>();

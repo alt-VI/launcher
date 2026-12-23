@@ -28,13 +28,13 @@ interface MasterlistServer {
 }
 
 interface MasterlistResponse {
-  source: 'remote' | 'embedded' | string;
+  source: 'remote' | string;
   url: string;
   servers: MasterlistServer[];
   error?: string | null;
 }
 
-const MASTERLIST_URL = 'https://raw.githubusercontent.com/alt-VI/masterlist/main/servers.json';
+const MASTERLIST_URL = 'https://masterlist.altvi.dpdns.org/servers';
 
 export function ServersPage() {
   const vimpStore = useVimpStore;
@@ -207,12 +207,13 @@ export function ServersPage() {
         }) as HTMLInputElement
       : null;
 
+    const isJoining = joiningId === server.id;
     const joinBtn = createElement(
       'button',
-      { class: 'btn btn-primary btn-sm join-btn' },
-      joiningId === server.id ? 'Joining...' : 'Join',
+      { class: `btn ${isJoining ? 'btn-secondary' : 'btn-primary'} btn-sm join-btn` },
+      isJoining ? 'Cancel' : 'Join',
     ) as HTMLButtonElement;
-    joinBtn.disabled = joiningId !== null || (legacy && !allowed);
+    joinBtn.disabled = (joiningId !== null && !isJoining) || (legacy && !allowed);
 
     const badges: HTMLElement[] = [];
     if (server.featured) badges.push(createElement('span', { class: 'badge badge-accent' }, 'Featured'));
@@ -284,6 +285,15 @@ export function ServersPage() {
 
     joinBtn.addEventListener('click', async (e) => {
       e.stopPropagation();
+      if (joiningId === server.id) {
+        try {
+          await window.__TAURI__.invoke('cancel_join_auth');
+          notify('Cancelling', 'Cancelling the server password check...', 'info');
+        } catch (err: any) {
+          notify('Cancel Failed', String(err?.message || err), 'error');
+        }
+        return;
+      }
       if (joiningId) return;
       if (legacy && !allowLegacy()) {
         notify(
@@ -311,7 +321,7 @@ export function ServersPage() {
         }) as string;
         notify(
           'Connecting',
-          `Launching GTA VI with the alt:VI connection module - joining ${server.name} (${address}) as ${character}.`,
+          `Launching the game with the alt:VI connection module - joining ${server.name} (${address}) as ${character}.`,
           'success',
         );
       } catch (err: any) {
@@ -378,9 +388,7 @@ export function ServersPage() {
       const resp = await window.__TAURI__.invoke('get_masterlist') as MasterlistResponse;
       currentResponse = resp;
       setSource(resp);
-      if (resp.source !== 'remote' && resp.error) {
-        notify('Masterlist Offline', `${resp.error}. Showing the built-in default server (localhost:7788).`, 'warning');
-      } else if (showToast) {
+      if (showToast) {
         const hidden = resp.servers.filter(isLegacy).length;
         const hiddenNote = hidden > 0 && !allowLegacy() ? ` (${hidden} legacy blocked)` : '';
         notify('Masterlist Updated', `${resp.servers.length} server${resp.servers.length === 1 ? '' : 's'} loaded from alt-VI/masterlist${hiddenNote}.`, 'success');
@@ -388,7 +396,7 @@ export function ServersPage() {
     } catch (err: any) {
       console.error('Failed to fetch masterlist:', err);
       currentResponse = {
-        source: 'embedded',
+        source: 'error',
         url: MASTERLIST_URL,
         servers: [],
         error: String(err?.message || err),

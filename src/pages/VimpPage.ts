@@ -5,30 +5,484 @@ import { useVimpStore } from '../stores/vimp';
 import { useSettingsStore } from '../stores/settings';
 import { useNotificationStore } from '../stores/notifications';
 
+
+interface MasterlistServer {
+  id: string;
+  name: string;
+  host: string;
+  port: number;
+  description: string;
+  gamemode?: string | null;
+  map?: string | null;
+  maxPlayers?: number | null;
+  players?: number | null;
+  verified?: boolean | null;
+  passworded: boolean;
+  region?: string | null;
+  tags: string[];
+  featured: boolean;
+  version?: string | null;
+  backend?: string | null;
+}
+
+interface MasterlistResponse {
+  source: 'remote' | string;
+  url: string;
+  servers: MasterlistServer[];
+  error?: string | null;
+}
+
+const MASTERLIST_URL = 'https://masterlist.altvi.dpdns.org/servers';
+
 export function VimpPage() {
   const vimpStore = useVimpStore;
   const settingsStore = useSettingsStore;
   const notifications = useNotificationStore;
   
-  const page = createElement('div', { id: 'page-vimp', class: 'page' }, [
+  // Server browser state
+  let currentResponse: MasterlistResponse | null = null;
+  let loading = false;
+  let query = '';
+  let joiningId: string | null = null;
+  
+  // Server browser UI elements (outer scope for event handlers)
+  let refreshBtn: HTMLButtonElement;
+  // @ts-ignore - assigned in tab content, read via querySelector in setSource
+  let sourceBanner: HTMLElement;
+  // @ts-ignore - assigned in tab content, read via querySelector in renderLegacyNotice
+  let legacyNotice: HTMLElement;
+  let searchInput: HTMLInputElement;
+  let listContainer: HTMLElement;
+
+function notify(title: string, message: string, level: 'success' | 'error' | 'warning' | 'info') {
+    notifications.add({ title, message, level });
+  }
+
+function allowLegacy(): boolean {
+  return !!settingsStore.state.settings.allow_legacy_servers;
+}
+
+
+
+
+function isLegacy(server: MasterlistServer): boolean {
+    const backend = (server.backend || 'alt-vi').trim().toLowerCase();
+    return backend !== 'alt-vi' && backend !== '';
+  }
+
+function backendLabel(server: MasterlistServer): string {
+    const backend = (server.backend || '').trim().toLowerCase();
+    if (backend === 'vimp' || backend === 'sixm') return 'Legacy';
+    return backend ? 'Legacy' : 'Legacy';
+  }
+
+function identity() {
+    const username =
+      (settingsStore.state.settings.vimp_username || vimpStore.state.username || 'Player').trim() || 'Player';
+    const character =
+      (settingsStore.state.settings.character_name || vimpStore.state.character || username).trim() || username;
+    return { username, character };
+  }
+
+function setSource(resp: MasterlistResponse | null) {
+    const dot = page.querySelector('#masterlist-source-dot');
+    const title = page.querySelector('#masterlist-source-title');
+    const detail = page.querySelector('#masterlist-source-detail');
+    if (!dot || !title || !detail) return;
+    const online = resp?.source === 'remote';
+    dot.classList.toggle('online', online);
+    dot.classList.toggle('offline', !online);
+    if (!resp) {
+      title.textContent = 'Loading masterlist.altvi.dpdns.org/servers...';
+      detail.textContent = MASTERLIST_URL;
+      return;
+    }
+    const count = resp.servers.length;
+    if (online) {
+      title.textContent = `masterlist.altvi.dpdns.org/servers - ${count} server${count === 1 ? '' : 's'}`;
+      detail.textContent = resp.url;
+    } else {
+      title.textContent = `Offline fallback - showing ${count} embedded server${count === 1 ? '' : 's'}`;
+      detail.textContent = resp.error
+        ? `${resp.error} - built-in default list (localhost:7788) shown.`
+        : 'Built-in default list (localhost:7788) shown.';
+    }
+  }
+
+function matches(server: MasterlistServer): boolean {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return [
+      server.name,
+      server.host,
+      `${server.host}:${server.port}`,
+      server.gamemode || '',
+      server.map || '',
+      server.region || '',
+      ...(server.tags || []),
+    ]
+      .join(' ')
+      .toLowerCase()
+      .includes(q);
+  }
+
+function renderLegacyNotice(all: MasterlistServer[]) {
+    const legacyCount = all.filter(isLegacy).length;
+    const allowed = allowLegacy();
+    legacyNotice.classList.toggle('hidden', legacyCount === 0);
+    if (legacyCount === 0) return;
+    const title = page.querySelector('#legacy-servers-title');
+    const detail = page.querySelector('#legacy-servers-detail');
+    const action = page.querySelector('#legacy-servers-settings-btn') as HTMLButtonElement | null;
+    if (allowed) {
+      legacyNotice.classList.add('is-allowed');
+      if (title) title.textContent = 'Legacy servers are visible';
+      if (detail) {
+        detail.textContent = `${legacyCount} legacy third-party server${legacyCount === 1 ? '' : 's'} shown because "Allow legacy servers" is enabled in Settings.`;
+      }
+      if (action) action.classList.add('hidden');
+    } else {
+      legacyNotice.classList.remove('is-allowed');
+      if (title) title.textContent = 'Legacy servers are blocked';
+      if (detail) {
+        detail.textContent = `${legacyCount} legacy third-party server${legacyCount === 1 ? ' is' : 's are'} hidden. Connections outside the alt:VI network are blocked by default; you can change this in Settings.`;
+      }
+      if (action) action.classList.remove('hidden');
+    }
+  }
+
+function serverCard(server: MasterlistServer): HTMLElement {
+    const legacy = isLegacy(server);
+    const allowed = allowLegacy();
+    const passwordInput = server.passworded
+      ? createElement('input', {
+          type: 'password',
+          class: 'form-input masterlist-password',
+          placeholder: 'Server password',
+          autocomplete: 'off',
+        }) as HTMLInputElement
+      : null;
+
+    const isJoining = joiningId === server.id;
+    const joinBtn = createElement(
+      'button',
+      { class: `btn ${isJoining ? 'btn-secondary' : 'btn-primary'} btn-sm join-btn` },
+      isJoining ? 'Cancel' : 'Join',
+    ) as HTMLButtonElement;
+    joinBtn.disabled = (joiningId !== null && !isJoining) || (legacy && !allowed);
+
+    const badges: HTMLElement[] = [];
+    if (server.featured) badges.push(createElement('span', { class: 'badge badge-accent' }, 'Featured'));
+    if (legacy) {
+      badges.push(
+        createElement(
+          'span',
+          { class: `badge ${allowed ? 'badge-warning' : 'badge-danger'}`, title: allowed ? 'Legacy third-party backend' : 'Blocked by default' },
+          allowed ? backendLabel(server) : `${backendLabel(server)} - blocked`,
+        ),
+      );
+    }
+    if (server.passworded) {
+      badges.push(
+        createElement('span', { class: 'badge', title: 'Password protected' }, [
+          createSVG('lock', 'w-3 h-3', '<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
+          ' Locked',
+        ]),
+      );
+    }
+    (server.tags || []).slice(0, 4).forEach((tag) => badges.push(createElement('span', { class: 'badge' }, tag)));
+
+    const host = server.host.includes(':') && !server.host.startsWith('[') ? `[${server.host}]` : server.host;
+    const info: [string, string][] = [
+      ['Address', `${host}:${server.port}`],
+      ['Players', server.players != null ? `${server.players}${server.maxPlayers != null ? ' / ' + server.maxPlayers : ''}` : server.maxPlayers != null ? `Up to ${server.maxPlayers}` : 'Not provided'],
+      ['Game mode', server.gamemode || 'Not provided'],
+      ['Map', server.map || 'Not provided'],
+      ['Region', server.region || 'Not provided'],
+      ['Version', server.version || 'Not provided'],
+      ['Access', server.passworded ? 'Password required' : 'Public'],
+      ['Verified', server.verified == null ? 'Not provided' : server.verified ? 'Yes' : 'No'],
+    ];
+    const details = info.map(([label, value]) => createElement('div', { class: 'server-field' }, [
+      createElement('span', { class: 'server-field-label' }, label),
+      createElement('span', { class: 'server-field-value' }, value),
+    ]));
+
+    const addBtn = createElement('button', { class: 'btn btn-secondary btn-sm' }, '+ Add server') as HTMLButtonElement;
+    const alreadySaved = () => vimpStore.state.addedServers.some(s =>
+      s.host.toLowerCase() === server.host.toLowerCase() && s.port === server.port &&
+      s.backend === (server.backend || 'alt-vi'));
+    if (alreadySaved()) { addBtn.textContent = 'Added'; addBtn.disabled = true; }
+    addBtn.addEventListener('click', async () => {
+      addBtn.disabled = true;
+      try {
+        const store = await window.__TAURI__.invoke('add_server', { server: {
+          id: '', name: server.name, host: server.host, port: server.port,
+          password: null, gamemode: server.gamemode || null, map: server.map || null,
+          backend: server.backend || 'alt-vi', character: null,
+        } });
+        vimpStore.setServerStore(store);
+        addBtn.textContent = 'Added';
+        renderSavedServers();
+        notify('Server added', server.name, 'success');
+      } catch (e: any) {
+        addBtn.disabled = false;
+        notify('Add failed', String(e?.message || e), 'error');
+      }
+    });
+
+    const actionChildren: HTMLElement[] = [];
+    if (passwordInput) actionChildren.push(passwordInput);
+    actionChildren.push(addBtn, joinBtn);
+
+    const cardClasses = ['server-card'];
+    if (server.featured) cardClasses.push('featured');
+    if (legacy && !allowed) cardClasses.push('is-blocked');
+
+    const card = createElement(
+      'div',
+      { class: cardClasses.join(' '), 'data-server-id': server.id },
+      [
+        createElement('div', { class: 'server-info' }, [
+          createElement('div', { class: 'server-name-row' }, [
+            createElement('span', { class: 'server-name' }, server.name || `${server.host}:${server.port}`),
+            ...badges,
+          ]),
+          server.description
+            ? createElement('p', { class: 'server-description text-sm text-muted' }, server.description)
+            : null,
+          createElement('div', { class: 'server-details' }, details),
+        ]),
+        createElement('div', { class: 'server-actions' }, actionChildren),
+      ].filter(Boolean) as HTMLElement[],
+    );
+
+    if (legacy && !allowed && passwordInput) passwordInput.disabled = true;
+
+    joinBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (joiningId === server.id) {
+        try {
+          await window.__TAURI__.invoke('cancel_join_auth');
+          notify('Cancelling', 'Cancelling the server password check...', 'info');
+        } catch (err: any) {
+          notify('Cancel Failed', String(err?.message || err), 'error');
+        }
+        return;
+      }
+      if (joiningId) return;
+      if (legacy && !allowLegacy()) {
+        notify(
+          'Server Blocked',
+          'Legacy third-party servers are blocked by default. Enable "Allow legacy servers" in Settings to connect.',
+          'warning',
+        );
+        return;
+      }
+      const password = passwordInput?.value || undefined;
+      if (server.passworded && passwordInput && !password) {
+        passwordInput.focus();
+        notify('Password Required', `${server.name} is password protected. Enter the password to join.`, 'warning');
+        return;
+      }
+      joiningId = server.id;
+      render();
+      const { username, character } = identity();
+      try {
+        const address = await window.__TAURI__.invoke('join_masterlist_server', {
+          server,
+          username,
+          character,
+          password,
+        }) as string;
+        notify(
+          'Connecting',
+          `Launching the game with the alt:VI connection module - joining ${server.name} (${address}) as ${character}.`,
+          'success',
+        );
+      } catch (err: any) {
+        console.error('Join failed:', err);
+        notify('Join Failed', String(err?.message || err), 'error');
+      } finally {
+        joiningId = null;
+        render();
+      }
+    });
+
+    return card;
+  }
+
+function renderSavedServers() {
+    const saved = page.querySelector('#saved-server-list');
+    if (!saved) return;
+    saved.replaceChildren();
+    const servers = vimpStore.state.addedServers;
+    if (!servers.length) {
+      saved.appendChild(createElement('p', { class: 'text-muted' }, 'Add a server from the masterlist to save it here.'));
+      return;
+    }
+    for (const server of servers) {
+      const password = createElement('input', { type: 'password', class: 'form-input', placeholder: 'Password if required', autocomplete: 'off' }) as HTMLInputElement;
+      const join = createElement('button', { class: 'btn btn-primary btn-sm' }, 'Join') as HTMLButtonElement;
+      join.addEventListener('click', async () => {
+        join.disabled = true;
+        try {
+          const { username, character } = identity();
+          await window.__TAURI__.invoke('launch_multiplayer', { serverId: server.id, username, character, password: password.value || null });
+          notify('Connecting', server.name, 'success');
+        } catch (e: any) { notify('Join failed', String(e?.message || e), 'error'); }
+        finally { join.disabled = false; }
+      });
+      const remove = createElement('button', { class: 'btn btn-secondary btn-sm' }, 'Remove') as HTMLButtonElement;
+      remove.addEventListener('click', async () => {
+        try {
+          const store = await window.__TAURI__.invoke('remove_server', { id: server.id });
+          vimpStore.setServerStore(store);
+          renderSavedServers();
+          render();
+        } catch (e: any) { notify('Remove failed', String(e?.message || e), 'error'); }
+      });
+      saved.appendChild(createElement('div', { class: 'saved-server-row' }, [
+        createElement('div', {}, [
+          createElement('strong', {}, server.name),
+          createElement('div', { class: 'text-muted' }, `${server.host} · port ${server.port}`),
+        ]), createElement('div', { class: 'server-actions' }, [password, join, remove]),
+      ]));
+    }
+  }
+
+  function render() {
+    listContainer.innerHTML = '';
+    const all = currentResponse?.servers || [];
+    renderLegacyNotice(all);
+    if (loading && !currentResponse) {
+      listContainer.appendChild(
+        createElement('div', { class: 'card' }, [
+          createElement('div', { class: 'text-muted' }, 'Fetching servers from masterlist.altvi.dpdns.org/servers...'),
+        ]),
+      );
+      return;
+    }
+    const allowed = allowLegacy();
+    const visible = all.filter((server) => allowed || !isLegacy(server));
+    const servers = visible.filter(matches);
+    if (servers.length === 0) {
+      const hiddenCount = all.length - visible.length;
+      let emptyTitle: string;
+      let emptyText: string;
+      if (all.length === 0) {
+        emptyTitle = 'No servers in the masterlist';
+        emptyText = 'The masterlist endpoint returned no servers. Refresh to try again.';
+      } else if (visible.length === 0 && hiddenCount > 0) {
+        emptyTitle = 'Only blocked legacy servers are listed';
+        emptyText = 'Enable "Allow legacy servers" in Settings if you want to see and join them.';
+      } else {
+        emptyTitle = 'No servers match your search';
+        emptyText = 'Clear the search box or refresh the list.';
+      }
+      listContainer.appendChild(
+        createElement('div', { class: 'card empty-state' }, [
+          createElement('div', { class: 'text-center' }, [
+            createSVG('server', 'w-12 h-12 text-muted mx-auto mb-4', '<rect x="2" y="2" width="20" height="20" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="12" x2="6.01" y2="12"/><line x1="6" y1="18" x2="6.01" y2="18"/>'),
+            createElement('div', { class: 'font-medium mb-2' }, emptyTitle),
+            createElement('p', { class: 'text-muted' }, emptyText),
+          ]),
+        ]),
+      );
+      return;
+    }
+    servers.forEach((server) => listContainer.appendChild(serverCard(server)));
+  }
+
+async function refreshMasterlist(showToast = false) {
+    if (loading) return;
+    loading = true;
+    refreshBtn.disabled = true;
+    refreshBtn.classList.add('hidden');
+    render();
+    try {
+      const resp = await window.__TAURI__.invoke('get_masterlist') as MasterlistResponse;
+      currentResponse = resp;
+      setSource(resp);
+      if (showToast) {
+        const hidden = resp.servers.filter(isLegacy).length;
+        const hiddenNote = hidden > 0 && !allowLegacy() ? ` (${hidden} legacy blocked)` : '';
+        notify('Masterlist Updated', `${resp.servers.length} server${resp.servers.length === 1 ? '' : 's'} loaded from masterlist.altvi.dpdns.org/servers${hiddenNote}.`, 'success');
+      }
+    } catch (err: any) {
+      console.error('Failed to fetch masterlist:', err);
+      currentResponse = {
+        source: 'error',
+        url: MASTERLIST_URL,
+        servers: [],
+        error: String(err?.message || err),
+      };
+      setSource(currentResponse);
+      notify('Masterlist Failed', String(err?.message || err), 'error');
+    } finally {
+      loading = false;
+      refreshBtn.disabled = false;
+      refreshBtn.classList.remove('hidden');
+      render();
+    }
+  }
+  
+  const page = createElement('div', { id: 'page-online', class: 'page' }, [
     createElement('div', { class: 'page-header' }, [
       createElement('div', {}, [
         createElement('h1', { class: 'page-title' }, 'Online'),
-        createElement('p', { class: 'page-subtitle' }, 'Multiplayer mod for GTA VI - Lua scripting, voice chat, resources'),
+        createElement('p', { class: 'page-subtitle' }, 'Multiplayer mod - Lua scripting, voice chat, resources'),
       ]),
     ]),
     
     // Tabs
     createElement('div', { class: 'tabs' }, [
-      createElement('button', { class: 'tab active', 'data-tab': 'overview' }, 'Overview'),
+      createElement('button', { class: 'tab active', 'data-tab': 'servers' }, 'Servers'),
+      createElement('button', { class: 'tab', 'data-tab': 'overview' }, 'Overview'),
       createElement('button', { class: 'tab', 'data-tab': 'resources' }, 'Resources'),
       createElement('button', { class: 'tab', 'data-tab': 'scripting' }, 'Scripting'),
       createElement('button', { class: 'tab', 'data-tab': 'voice' }, 'Voice Chat'),
-      createElement('button', { class: 'tab', 'data-tab': 'server' }, 'Host Server'),
     ]),
     
+    // Servers Tab (Masterlist Browser)
+    createElement('div', { class: 'tab-content active', id: 'tab-servers' }, [
+      (sourceBanner = createElement('div', { class: 'masterlist-banner', id: 'masterlist-source' }, [
+        createElement('span', { class: 'status-indicator offline', id: 'masterlist-source-dot' }),
+        createElement('div', { class: 'masterlist-source-text' }, [
+          createElement('div', { class: 'font-medium', id: 'masterlist-source-title' }, 'Loading masterlist.altvi.dpdns.org/servers...'),
+          createElement('div', { class: 'text-sm text-muted truncate', id: 'masterlist-source-detail' }, MASTERLIST_URL),
+        ]),
+        (refreshBtn = createElement('button', { class: 'btn btn-secondary btn-sm', id: 'refresh-masterlist-btn' }, [
+          createSVG('refresh', 'w-4 h-4', '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>'),
+          'Refresh',
+        ])),
+      ])),
+      (legacyNotice = createElement('div', { class: 'masterlist-banner legacy-banner hidden', id: 'legacy-servers-notice' }, [
+        createSVG('shield', 'w-5 h-5 legacy-banner-icon', '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'),
+        createElement('div', { class: 'masterlist-source-text' }, [
+          createElement('div', { class: 'font-medium', id: 'legacy-servers-title' }, 'Legacy servers are blocked'),
+          createElement('div', { class: 'text-sm text-muted', id: 'legacy-servers-detail' }, ''),
+        ]),
+        createElement('button', { class: 'btn btn-secondary btn-sm', id: 'legacy-servers-settings-btn' }, 'Open Settings'),
+      ])),
+      createElement('div', { class: 'masterlist-search' }, [
+        (searchInput = createElement('input', {
+          type: 'text',
+          class: 'form-input',
+          id: 'server-search',
+          placeholder: 'Search servers by name, host, gamemode, region or tag...',
+          autocomplete: 'off',
+        })),
+      ]),
+      (listContainer = createElement('div', { class: 'server-list', id: 'masterlist-list' })),
+      createElement('section', { class: 'saved-servers-section' }, [
+        createElement('h2', { class: 'settings-section-title' }, 'Saved servers'),
+        createElement('div', { id: 'saved-server-list' }),
+      ]),
+    ]),
+
     // Overview Tab
-    createElement('div', { class: 'tab-content active', id: 'tab-overview' }, [
+    createElement('div', { class: 'tab-content', id: 'tab-overview' }, [
       createElement('div', { class: 'settings-grid' }, [
         createElement('div', { class: 'card' }, [
           createElement('div', { class: 'card-header' }, [
@@ -114,7 +568,7 @@ export function VimpPage() {
       createElement('div', { class: 'page-header' }, [
         createElement('div', {}, [
           createElement('h2', { class: 'page-title' }, 'Resources'),
-          createElement('p', { class: 'page-subtitle' }, 'Browse and install community resources from resources.vimp.app'),
+          createElement('p', { class: 'page-subtitle' }, 'Browse and install community resources for alt:VI.'),
         ]),
         createElement('div', { class: 'page-actions' }, [
           createElement('input', { 
@@ -144,7 +598,7 @@ export function VimpPage() {
           createElement('div', { class: 'flex flex-col gap-3' }, [
             createElement('button', { class: 'btn btn-secondary justify-start', id: 'open-natives' }, [
               createSVG('book', 'w-5 h-5', '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M6.5 2h13.5"/><path d="M6.5 8h13.5"/><path d="M6.5 14h13.5"/>'),
-              'View Natives Reference (vimp.app/natives)',
+              'View Natives Reference',
             ]),
             createElement('button', { class: 'btn btn-secondary justify-start', id: 'open-script-editor' }, [
               createSVG('code', 'w-5 h-5', '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>'),
@@ -284,70 +738,9 @@ export function VimpPage() {
         ]),
       ]),
     ]),
-    
-    // Host Server Tab
-    createElement('div', { class: 'tab-content', id: 'tab-server' }, [
-      createElement('div', { class: 'card' }, [
-        createElement('div', { class: 'card-header' }, [
-          createElement('h2', { class: 'card-title' }, 'Host an alt:VI Server'),
-        ]),
-        createElement('div', { class: 'card-content' }, [
-          createElement('p', { class: 'text-muted mb-4' }, 'Host your own alt:VI server locally or via Pterodactyl panel.'),
-          createElement('div', { class: 'flex gap-3' }, [
-            createElement('button', { class: 'btn btn-primary', id: 'host-local-btn' }, [
-              createSVG('cpu', 'w-5 h-5', '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 4v4M15 4v4M4 9h4M4 15h4M16 9h4M16 15h4M9 20v-4M15 20v-4"/>'),
-              'Host Locally',
-            ]),
-            createElement('button', { class: 'btn btn-secondary', id: 'host-ptero-btn' }, [
-              createSVG('server', 'w-5 h-5', '<rect x="2" y="2" width="20" height="20" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="12" x2="6.01" y2="12"/><line x1="6" y1="18" x2="6.01" y2="18"/>'),
-              'Deploy to Pterodactyl',
-            ]),
-          ]),
-        ]),
-      ]),
-      
-      createElement('div', { class: 'card mt-4' }, [
-        createElement('div', { class: 'card-header' }, [
-          createElement('h2', { class: 'card-title' }, 'Server Configuration'),
-        ]),
-        createElement('div', { class: 'card-content' }, [
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-label', for: 'server-name' }, 'Server Name'),
-            createElement('input', { type: 'text', class: 'form-input', id: 'server-name', placeholder: 'My alt:VI Server' }),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-label', for: 'server-port' }, 'Port'),
-            createElement('input', { type: 'number', class: 'form-input', id: 'server-port', value: '7788', min: '1', max: '65535' }),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-label', for: 'server-max-players' }, 'Max Players'),
-            createElement('input', { type: 'number', class: 'form-input', id: 'server-max-players', value: '32', min: '2', max: '128' }),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-label', for: 'server-gamemode' }, 'Gamemode'),
-            createDropdown({
-              id: 'server-gamemode',
-              value: 'freeroam',
-              options: [
-                { value: 'freeroam', label: 'Freeroam' },
-                { value: 'race', label: 'Race' },
-                { value: 'deathmatch', label: 'Deathmatch' },
-                { value: 'custom', label: 'Custom' },
-              ],
-            }),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-label', for: 'server-password' }, 'Password (optional)'),
-            createElement('input', { type: 'password', class: 'form-input', id: 'server-password', placeholder: 'Leave empty for no password' }),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('button', { class: 'btn btn-primary', id: 'create-server-btn' }, 'Create Server'),
-          ]),
-        ]),
-      ]),
-    ]),
+
   ]);
-  
+
   // Tab switching
   const tabs = page.querySelectorAll('.tab');
   const tabContents = page.querySelectorAll('.tab-content');
@@ -386,7 +779,7 @@ export function VimpPage() {
       });
       notifications.add({
         title: 'Connecting',
-        message: `Launching GTA VI with the alt:VI connection module and joining ${server.name} as ${character}...`,
+        message: `Launching the game with the alt:VI connection module and joining ${server.name} as ${character}...`,
         level: 'success',
       });
     } catch (e: any) {
@@ -545,52 +938,6 @@ export function VimpPage() {
     }
   });
 
-  // Host server actions
-  function serverFormValues() {
-    const name = ((page.querySelector('#server-name') as HTMLInputElement)?.value || 'My alt:VI Server').trim();
-    const port = parseInt((page.querySelector('#server-port') as HTMLInputElement)?.value || '7788', 10);
-    const maxPlayers = parseInt((page.querySelector('#server-max-players') as HTMLInputElement)?.value || '32', 10);
-    const gamemode = (page.querySelector('#server-gamemode') as HTMLSelectElement)?.value || 'freeroam';
-    const password = (page.querySelector('#server-password') as HTMLInputElement)?.value || null;
-    return { name, port, maxPlayers, gamemode, password };
-  }
-
-  page.querySelector('#create-server-btn')?.addEventListener('click', async () => {
-    const values = serverFormValues();
-    try {
-      const path = await window.__TAURI__.invoke('create_vimp_server_config', values);
-      notifications.add({
-        title: 'Server Config Created',
-        message: path ? `Saved to ${path}` : 'server.cfg created.',
-        level: 'success',
-      });
-    } catch (e: any) {
-      notifications.add({
-        title: 'Config Creation Failed',
-        message: String(e?.message || e),
-        level: 'error',
-      });
-    }
-  });
-
-  page.querySelector('#host-local-btn')?.addEventListener('click', async () => {
-    const values = serverFormValues();
-    try {
-      const message = await window.__TAURI__.invoke('start_vimp_server', values);
-      notifications.add({
-        title: 'Server Started',
-        message: String(message || `Server listening on port ${values.port}.`),
-        level: 'success',
-      });
-    } catch (e: any) {
-      notifications.add({
-        title: 'Host Failed',
-        message: String(e?.message || e),
-        level: 'error',
-      });
-    }
-  });
-
   page.querySelector('#host-ptero-btn')?.addEventListener('click', async () => {
     try {
       await window.__TAURI__.invoke('open_external_url', { url: 'https://github.com/VI-MP/pterodactyl' });
@@ -738,5 +1085,40 @@ export function VimpPage() {
   updateVimpUI();
   applyVoiceSettingsToUI();
   
+  
+
+  refreshBtn.addEventListener('click', () => refreshMasterlist(true));
+  searchInput.addEventListener('input', (e) => {
+    query = (e.target as HTMLInputElement).value || '';
+    render();
+  });
+  page.querySelector('#legacy-servers-settings-btn')?.addEventListener('click', () => {
+    window.dispatchEvent(new CustomEvent('navigate', { detail: 'settings' }));
+    // Give the settings page a moment to become visible, then jump to General.
+    setTimeout(() => {
+      document.querySelector('#page-settings .tab[data-tab="general"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      document.querySelector('#allow-legacy-servers')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 30);
+  });
+  window.addEventListener('refresh-masterlist', () => refreshMasterlist(false));
+
+  void window.__TAURI__.invoke('get_added_servers').then((store: any) => {
+    vimpStore.setServerStore(store);
+    renderSavedServers();
+    render();
+  }).catch((e: any) => console.error('Failed to load saved servers:', e));
+  renderSavedServers();
+  setSource(null);
+  render();
+  refreshMasterlist(false);
+
+  // Re-render and re-evaluate blocking whenever settings or identity change.
+  settingsStore.subscribe(() => {
+    if (!joiningId && !loading) render();
+  });
+  vimpStore.subscribe(() => {
+    if (!joiningId && !loading && currentResponse) render();
+  });
+
   return page;
 }

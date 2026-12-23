@@ -8,7 +8,7 @@ export function Header() {
   const header = createElement('header', { class: 'header', 'data-tauri-drag-region': 'true' }, [
     createElement('div', { class: 'header-left', 'data-tauri-drag-region': 'true' }, [
       createElement('a', { class: 'logo', href: '#', 'data-tauri-drag-region': 'true' }, [
-        createElement('div', { class: 'logo-icon', 'data-tauri-drag-region': 'true' }, 'VI'),
+        createElement('img', { class: 'logo-icon', src: '/altvi-icon.png', alt: '', 'data-tauri-drag-region': 'true' }),
         createElement('span', { class: 'logo-text', 'data-tauri-drag-region': 'true' }, 'alt:VI'),
       ]),
     ]),

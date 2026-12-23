@@ -1,3 +1,4 @@
+import vodkaCatalog from '../vodka-settings.json';
 // Settings Page
 import { createElement, createSVG } from '../utils/dom';
 import { createDropdown } from '../utils/dropdown';
@@ -119,10 +120,10 @@ export function SettingsPage() {
     // Game & Runtime Tab
     createElement('div', { class: 'tab-content', id: 'tab-game' }, [
       createElement('div', { class: 'settings-section' }, [
-        createElement('h2', { class: 'settings-section-title' }, 'GTA VI Installation'),
+        createElement('h2', { class: 'settings-section-title' }, 'Game Installation'),
         createElement('div', { class: 'card' }, [
           createElement('div', { class: 'card-content' }, [
-            createElement('p', { class: 'text-muted mb-4' }, 'The runtime, multiplayer client and server tools are built into alt:VI. Only the GTA VI game folder needs to be located.'),
+            createElement('p', { class: 'text-muted mb-4' }, 'The runtime, multiplayer client and server tools are built into alt:VI. Only the game folder needs to be located.'),
             createElement('div', { class: 'flex items-center gap-4 mb-4' }, [
               createElement('div', {
                 class: `status-indicator ${gameStore.state.status.installed ? 'online' : 'offline'}`,
@@ -130,9 +131,9 @@ export function SettingsPage() {
               }, []),
               createElement('div', {}, [
                 createElement('div', { class: 'font-medium', id: 'settings-game-status' },
-                  gameStore.state.status.installed ? 'GTA VI Found' : 'GTA VI Not Found'),
+                  gameStore.state.status.installed ? 'Game Found' : 'Game Not Found'),
                 createElement('div', { class: 'text-sm text-muted', id: 'settings-game-path' },
-                  gameStore.state.status.path || 'Use Auto-Detect or Browse to locate GTA VI'),
+                  gameStore.state.status.path || 'Use Auto-Detect or Browse to locate the game'),
               ]),
             ]),
             createElement('div', { class: 'flex gap-3' }, [
@@ -165,6 +166,8 @@ export function SettingsPage() {
                   gameStore.state.status.vodka_path || 'Bundled with alt-VI'),
               ]),
             ]),
+            createElement('label', { class: 'form-label', for: 'vodka-path-override' }, 'VODKA runtime path override'),
+            createElement('input', { class: 'form-input', id: 'vodka-path-override', type: 'text', placeholder: 'Leave empty to use bundled runtime' }),
             createElement('div', { class: 'flex gap-3 flex-wrap' }, [
               createElement('button', { class: 'btn btn-primary', id: 'detect-vodka' }, [
                 createSVG('refresh', 'w-5 h-5', '<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>'),
@@ -240,215 +243,24 @@ export function SettingsPage() {
       ]),
     ]),
     
-    // Graphics Tab
+    // VODKA v0.8.1 settings
     createElement('div', { class: 'tab-content', id: 'tab-graphics' }, [
       createElement('div', { class: 'settings-section' }, [
-        createElement('h2', { class: 'settings-section-title' }, 'Display'),
-        createElement('div', { class: 'settings-grid' }, [
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-label', for: 'gfx-resolution' }, 'Resolution'),
-            createDropdown({
-              id: 'gfx-resolution',
-              value: '1920x1080',
-              options: [
-                { value: '1920x1080', label: '1920x1080' },
-                { value: '2560x1440', label: '2560x1440' },
-                { value: '3840x2160', label: '3840x2160' },
-                { value: '3440x1440', label: '3440x1440 (Ultrawide)' },
-                { value: '2560x1080', label: '2560x1080 (Ultrawide)' },
-              ],
-            }),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-checkbox' }, [
-              createElement('input', { type: 'checkbox', id: 'gfx-fullscreen' }),
-              createElement('label', { for: 'gfx-fullscreen' }, 'Fullscreen'),
-            ]),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-checkbox' }, [
-              createElement('input', { type: 'checkbox', id: 'gfx-vsync' }),
-              createElement('label', { for: 'gfx-vsync' }, 'VSync'),
-            ]),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-label', for: 'gfx-fov' }, 'Field of View'),
-            createElement('input', { type: 'range', class: 'form-input', id: 'gfx-fov', min: '70', max: '120', step: '1', value: '90' }),
-            createElement('div', { class: 'text-sm text-muted' }, [
-              createElement('span', { id: 'fov-value' }, '90'),
-              '°',
-            ]),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-checkbox' }, [
-              createElement('input', { type: 'checkbox', id: 'gfx-ultrawide' }),
-              createElement('label', { for: 'gfx-ultrawide' }, 'Ultrawide Support'),
-            ]),
+        createElement('h2', { class: 'settings-section-title' }, 'VODKA profiles'),
+        createElement('p', { class: 'text-muted' }, 'Choose the graphics mode used when launching the game.'),
+        createElement('div', { class: 'form-group' }, [
+          createElement('label', { class: 'form-label', for: 'graphics-mode' }, 'Graphics mode'),
+          createElement('select', { class: 'form-input', id: 'graphics-mode' }, [
+            createElement('option', { value: 'series-s' }, 'Series S'),
+            createElement('option', { value: 'series-x' }, 'Series X'),
+            createElement('option', { value: 'ps5-pro' }, 'PS5 Pro'),
           ]),
         ]),
       ]),
-      
-      createElement('div', { class: 'settings-section' }, [
-        createElement('h2', { class: 'settings-section-title' }, 'Upscaling & Frame Generation'),
-        createElement('div', { class: 'settings-grid' }, [
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-label', for: 'gfx-upscaler' }, 'Upscaler'),
-            createDropdown({
-              id: 'gfx-upscaler',
-              value: 'dlss',
-              options: [
-                { value: 'dlss', label: 'DLSS (NVIDIA)' },
-                { value: 'fsr', label: 'FSR (AMD)' },
-                { value: 'xess', label: 'XeSS (Intel)' },
-                { value: 'taa', label: 'TAAU (Game Default)' },
-                { value: 'off', label: 'Off' },
-              ],
-            }),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-label', for: 'gfx-upscaler_mode' }, 'Quality Mode'),
-            createDropdown({
-              id: 'gfx-upscaler_mode',
-              value: 'quality',
-              options: [
-                { value: 'native', label: 'Native / DLAA' },
-                { value: 'ultra_quality', label: 'Ultra Quality' },
-                { value: 'quality', label: 'Quality' },
-                { value: 'balanced', label: 'Balanced' },
-                { value: 'performance', label: 'Performance' },
-                { value: 'ultra_performance', label: 'Ultra Performance' },
-              ],
-            }),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-label', for: 'gfx-frame_generation' }, 'Frame Generation'),
-            createDropdown({
-              id: 'gfx-frame_generation',
-              value: 'off',
-              options: [
-                { value: 'off', label: 'Off' },
-                { value: '2x', label: '2x' },
-                { value: '3x', label: '3x' },
-                { value: '4x', label: '4x' },
-              ],
-            }),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-checkbox' }, [
-              createElement('input', { type: 'checkbox', id: 'gfx-reflex' }),
-              createElement('label', { for: 'gfx-reflex' }, 'NVIDIA Reflex'),
-            ]),
-          ]),
-        ]),
-      ]),
-      
-      createElement('div', { class: 'settings-section' }, [
-        createElement('h2', { class: 'settings-section-title' }, 'HDR'),
-        createElement('div', { class: 'settings-grid' }, [
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-checkbox' }, [
-              createElement('input', { type: 'checkbox', id: 'gfx-hdr_enabled' }),
-              createElement('label', { for: 'gfx-hdr_enabled' }, 'Enable HDR'),
-            ]),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-label', for: 'gfx-hdr_peak_brightness' }, 'Peak Brightness (nits)'),
-            createElement('input', { type: 'number', class: 'form-input', id: 'gfx-hdr_peak_brightness', value: '1000', min: '400', max: '4000', step: '100' }),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-label', for: 'gfx-hdr_black_level' }, 'Black Level'),
-            createElement('input', { type: 'range', class: 'form-input', id: 'gfx-hdr_black_level', min: '0', max: '100', value: '50' }),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-label', for: 'gfx-hdr_brightness' }, 'Brightness'),
-            createElement('input', { type: 'range', class: 'form-input', id: 'gfx-hdr_brightness', min: '0', max: '100', value: '50' }),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-label', for: 'gfx-hdr_hud_brightness' }, 'HUD Brightness (nits)'),
-            createDropdown({
-              id: 'gfx-hdr_hud_brightness',
-              value: '150',
-              options: ['80', '100', '120', '150', '180', '203', '250', '300', '400', '500'].map((v) => ({ value: v, label: v })),
-            }),
-          ]),
-        ]),
-      ]),
-      
-      createElement('div', { class: 'settings-section' }, [
-        createElement('h2', { class: 'settings-section-title' }, 'Post-Processing'),
-        createElement('div', { class: 'settings-grid' }, [
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-checkbox' }, [
-              createElement('input', { type: 'checkbox', id: 'gfx-motion_blur' }),
-              createElement('label', { for: 'gfx-motion_blur' }, 'Motion Blur'),
-            ]),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-checkbox' }, [
-              createElement('input', { type: 'checkbox', id: 'gfx-depth_of_field' }),
-              createElement('label', { for: 'gfx-depth_of_field' }, 'Depth of Field'),
-            ]),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-checkbox' }, [
-              createElement('input', { type: 'checkbox', id: 'gfx-vignette' }),
-              createElement('label', { for: 'gfx-vignette' }, 'Vignette'),
-            ]),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-checkbox' }, [
-              createElement('input', { type: 'checkbox', id: 'gfx-aim_vignette' }),
-              createElement('label', { for: 'gfx-aim_vignette' }, 'Aim & Speed Vignette'),
-            ]),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-checkbox' }, [
-              createElement('input', { type: 'checkbox', id: 'gfx-dark_edges' }),
-              createElement('label', { for: 'gfx-dark_edges' }, 'Dark Screen Edges'),
-            ]),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-checkbox' }, [
-              createElement('input', { type: 'checkbox', id: 'gfx-heat_haze' }),
-              createElement('label', { for: 'gfx-heat_haze' }, 'Heat Haze'),
-            ]),
-          ]),
-        ]),
-      ]),
-      
-      createElement('div', { class: 'settings-section' }, [
-        createElement('h2', { class: 'settings-section-title' }, 'Ray Tracing'),
-        createElement('div', { class: 'settings-grid' }, [
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-checkbox' }, [
-              createElement('input', { type: 'checkbox', id: 'gfx-ray_tracing' }),
-              createElement('label', { for: 'gfx-ray_tracing' }, 'Enable Ray Tracing'),
-            ]),
-          ]),
-          createElement('div', { class: 'form-group' }, [
-            createElement('label', { class: 'form-label', for: 'gfx-ray_tracing_quality' }, 'Quality'),
-            createDropdown({
-              id: 'gfx-ray_tracing_quality',
-              value: 'medium',
-              options: [
-                { value: 'low', label: 'Low' },
-                { value: 'medium', label: 'Medium' },
-                { value: 'high', label: 'High' },
-                { value: 'ultra', label: 'Ultra' },
-              ],
-            }),
-          ]),
-        ]),
-      ]),
-      
-      createElement('div', { class: 'settings-section' }, [
-        createElement('div', { class: 'flex gap-3' }, [
-          createElement('button', { class: 'btn btn-primary', id: 'save-graphics' }, 'Save Graphics Settings'),
-          createElement('button', { class: 'btn btn-secondary', id: 'reset-graphics' }, 'Reset to Defaults'),
-        ]),
-      ]),
+      createElement('div', { id: 'vodka-controls' }),
+      createElement('button', { class: 'btn btn-secondary', id: 'reset-graphics' }, 'Reset individual overrides'),
     ]),
-    
+
     // Online Tab
     createElement('div', { class: 'tab-content', id: 'tab-vimp' }, [
       createElement('div', { class: 'settings-section' }, [
@@ -624,7 +436,7 @@ export function SettingsPage() {
               ]),
             ]),
             createElement('div', { class: 'text-sm text-muted space-y-1' }, [
-              createElement('div', {}, 'A unified launcher for GTA VI multiplayer'),
+              createElement('div', {}, 'A unified launcher for alt:VI multiplayer'),
               createElement('div', {}, 'One runtime, one server browser, one character system'),
               createElement('div', {}, 'Built with Tauri, Rust, and TypeScript'),
             ]),
@@ -641,10 +453,10 @@ export function SettingsPage() {
         createElement('h2', { class: 'settings-section-title' }, 'Credits & Attributions'),
         createElement('div', { class: 'card' }, [
           createElement('div', { class: 'card-content credits-list' }, [
-            createElement('p', { class: 'text-muted mb-4' }, 'alt:VI builds on the work of these open projects. Their names appear here, in Settings, by way of credit.'),
+            createElement('p', { class: 'text-muted mb-4' }, 'alt:VI builds on the work of these open projects. Component licenses and source credits are listed here.'),
             createElement('div', { class: 'credit-item' }, [
-              createElement('div', { class: 'credit-name' }, 'VI:MP'),
-              createElement('div', { class: 'text-sm text-muted' }, 'Multiplayer protocol, client, server runtime, native scripting catalog and launcher foundation. GPL-3.0-or-later. https://github.com/VI-MP/VI-MP'),
+              createElement('div', { class: 'credit-name' }, 'Multiplayer foundation'),
+              createElement('div', { class: 'text-sm text-muted' }, 'Multiplayer protocol, client and server runtime. GPL-3.0-or-later. See bundled license notices for upstream attribution.'),
             ]),
             createElement('div', { class: 'credit-item' }, [
               createElement('div', { class: 'credit-name' }, 'SixM'),
@@ -676,10 +488,10 @@ export function SettingsPage() {
     });
   });
   
-  // Load settings into UI
-  loadSettings();
-  
   // Event listeners
+  page.querySelector('#vodka-path-override')?.addEventListener('change', (e) => {
+    settingsStore.updateSetting('vodka_path', (e.target as HTMLInputElement).value.trim() || null);
+  });
   page.querySelector('#theme')?.addEventListener('change', (e) => {
     settingsStore.updateSetting('theme', (e.target as HTMLSelectElement).value);
   });
@@ -716,7 +528,7 @@ export function SettingsPage() {
       updateGameUI(status);
       notifications.add({
         title: 'Game Found',
-        message: status.path || 'GTA VI installation detected',
+        message: status.path || 'Game installation detected',
         level: 'success',
       });
     } catch (e: any) {
@@ -731,7 +543,7 @@ export function SettingsPage() {
   
   page.querySelector('#browse-game')?.addEventListener('click', async () => {
     try {
-      const path = await window.__TAURI__.invoke('select_folder', { title: 'Select GTA VI Installation Directory' });
+      const path = await window.__TAURI__.invoke('select_folder', { title: 'Select Game Installation Directory' });
       if (path) {
         // Persist and wait before asking the backend to detect from the saved path.
         await settingsStore.updateSetting('game_install_path', path);
@@ -830,47 +642,81 @@ export function SettingsPage() {
     }
   });
   
-  // Graphics settings
-  const NUMERIC_GRAPHICS_KEYS = new Set([
-    'hdr_peak_brightness',
-    'hdr_black_level',
-    'hdr_brightness',
-    'hdr_hud_brightness',
-    'fov',
-  ]);
-
-  const graphicsInputs = page.querySelectorAll('#tab-graphics input, #tab-graphics .dropdown');
-  graphicsInputs.forEach(input => {
-    input.addEventListener('change', () => {
-      saveGraphicsSettings(false);
+  const controls = page.querySelector('#vodka-controls')!;
+  const fields = new Map<string, HTMLSelectElement | HTMLInputElement>();
+  for (const [title, filter] of [
+    ['Graphics and controls', (d: typeof vodkaCatalog[number]) => !d.advanced && !d.key.startsWith('launch.')],
+    ['Advanced graphics', (d: typeof vodkaCatalog[number]) => d.advanced && !d.key.startsWith('launch.')],
+    ['Launch options', (d: typeof vodkaCatalog[number]) => d.key.startsWith('launch.') && d.key !== 'launch.console'],
+  ] as const) {
+    const grid = createElement('div', { class: 'settings-grid' });
+    controls.appendChild(createElement('details', { class: 'settings-section', open: title === 'Graphics and controls' ? 'open' : undefined }, [
+      createElement('summary', { class: 'settings-section-title' }, title), grid,
+    ]));
+    for (const def of vodkaCatalog.filter(filter)) {
+      const id = 'vodka-' + def.key;
+      const field = def.choices.length && def.key !== 'launch.ds_lightbar'
+        ? createElement('select', { id, class: 'form-input' }, [
+            createElement('option', { value: 'default' }, 'Default'),
+            ...def.choices.map(value => createElement('option', { value }, value)),
+          ])
+        : createElement('input', { id, class: 'form-input', placeholder: def.key === 'launch.ds_lightbar' ? 'dynamic or #RRGGBB' : 'Default', type: 'text' });
+      fields.set(def.key, field);
+      grid.appendChild(createElement('div', { class: 'form-group' }, [
+        createElement('label', { class: 'form-label', for: id }, def.label), field,
+        createElement('small', { class: 'text-muted' }, def.description),
+      ]));
+      field.addEventListener('change', () => { void saveGraphicsSettings(); });
+    }
+  }
+  function showGraphicsValues(values: Record<string, string>) {
+    for (const [key, field] of fields) field.value = values[key] || (field instanceof HTMLSelectElement ? 'default' : '');
+  }
+  function saveGraphicsSettings() {
+    const graphics = { ...settingsStore.state.settings.graphics };
+    const previous: Record<string, string> = graphics.vodka || {};
+    const values: Record<string, string> = {};
+    if (previous['launch.console']) values['launch.console'] = previous['launch.console'];
+    for (const [key, field] of fields) {
+      if (field.value && field.value !== 'default') values[key] = field.value;
+      else if (previous[key] && !key.startsWith('launch.')) values[key] = 'default';
+    }
+    graphics.vodka = values;
+    settingsStore.state.settings.graphics = graphics;
+    pendingGraphicsSave = pendingGraphicsSave.then(async () => {
+      try {
+        await window.__TAURI__.invoke('set_graphics_settings', { settings: graphics });
+      } catch (e: any) {
+        notifications.add({ title: 'Save Failed', message: String(e?.message || e), level: 'error' });
+      }
     });
-    if (input instanceof HTMLInputElement && input.type === 'range') {
-      input.addEventListener('input', () => {
-        updateRangeDisplay(input);
-      });
-    }
+    return pendingGraphicsSave;
+  }
+  page.querySelector('#reset-graphics')?.addEventListener('click', () => {
+    for (const field of fields.values()) field.value = field instanceof HTMLSelectElement ? 'default' : '';
+    void saveGraphicsSettings();
   });
-  
-  page.querySelector('#save-graphics')?.addEventListener('click', () => saveGraphicsSettings(true));
-  page.querySelector('#reset-graphics')?.addEventListener('click', async () => {
-    try {
-      await window.__TAURI__.invoke('reset_graphics_settings');
-      await loadGraphicsSettings();
-      notifications.add({
-        title: 'Graphics Reset',
-        message: 'Graphics settings were restored to defaults.',
-        level: 'success',
-      });
-    } catch (e: any) {
-      console.error('Reset failed:', e);
-      notifications.add({
-        title: 'Reset Failed',
-        message: String(e?.message || e),
-        level: 'error',
-      });
-    }
+  const graphicsMode = page.querySelector('#graphics-mode') as HTMLSelectElement;
+  let pendingGraphicsSave = Promise.resolve();
+  graphicsMode.addEventListener('change', () => {
+    const previous = settingsStore.state.settings.graphics.console_profile || 'series-s';
+    const preset = graphicsMode.value;
+    graphicsMode.disabled = true;
+    pendingGraphicsSave = pendingGraphicsSave.then(async () => {
+      try {
+        const graphics = await window.__TAURI__.invoke('apply_graphics_preset', { preset });
+        settingsStore.state.settings.graphics = graphics;
+        showGraphicsValues(graphics.vodka || {});
+        notifications.add({ title: 'Graphics mode saved', message: graphicsMode.selectedOptions[0].textContent || preset, level: 'success' });
+      } catch (e: any) {
+        graphicsMode.value = previous;
+        notifications.add({ title: 'Save Failed', message: String(e?.message || e), level: 'error' });
+      } finally {
+        graphicsMode.disabled = false;
+      }
+    });
   });
-  
+
   // Online settings
   page.querySelector('#vimp-username')?.addEventListener('change', (e) => {
     const value = (e.target as HTMLInputElement).value;
@@ -1004,6 +850,7 @@ export function SettingsPage() {
     const settings = settingsStore.state.settings;
     
     (page.querySelector('#theme') as HTMLSelectElement).value = settings.theme;
+    (page.querySelector('#vodka-path-override') as HTMLInputElement).value = settings.vodka_path || '';
     (page.querySelector('#language') as HTMLSelectElement).value = settings.language;
     (page.querySelector('#start-minimized') as HTMLInputElement).checked = settings.start_minimized;
     (page.querySelector('#close-to-tray') as HTMLInputElement).checked = settings.close_to_tray;
@@ -1067,8 +914,8 @@ export function SettingsPage() {
       dot.classList.toggle('offline', !online);
     };
 
-    setText('settings-game-status', status.installed ? 'GTA VI Found' : 'GTA VI Not Found');
-    setText('settings-game-path', status.path || 'Use Auto-Detect or Browse to locate GTA VI');
+    setText('settings-game-status', status.installed ? 'Game Found' : 'Game Not Found');
+    setText('settings-game-path', status.path || 'Use Auto-Detect or Browse to locate the game');
     setDot('settings-game-dot', !!status.installed);
     setText('settings-vodka-status', status.vodka_installed ? 'Built-in alt:VI Runtime Ready' : 'Built-in alt:VI Runtime Unavailable');
     setText('settings-vodka-path', status.vodka_path || 'Bundled with alt-VI');
@@ -1093,27 +940,85 @@ export function SettingsPage() {
           createElement('td', { colspan: '4', class: 'text-center text-muted py-8' }, 'No runtimes available'),
         ]);
         tbody.appendChild(row);
-        return;
+      } else {
+        runtimes.forEach((rt: any) => {
+          const slug = rt.slug || String(rt.name || '').toLowerCase().replace(/\s+/g, '-');
+          const row = createElement('tr', {}, [
+            createElement('td', {}, rt.name),
+            createElement('td', {}, [
+              createElement('span', { class: `status ${rt.installed ? 'online' : 'offline'}` }, 
+                rt.installed ? 'Installed' : 'Not Installed'),
+            ]),
+            createElement('td', {}, rt.version || 'Unknown'),
+            createElement('td', {}, rt.required || !rt.installed ? 
+              createElement('button', { 
+                class: 'btn btn-primary btn-sm', 
+                'data-action': 'install',
+                'data-runtime': slug,
+                'data-runtime-name': rt.name,
+              }, rt.installed ? 'Reinstall' : 'Install') : ''),
+          ]);
+          tbody.appendChild(row);
+        });
       }
-      runtimes.forEach((rt: any) => {
-        const slug = rt.slug || String(rt.name || '').toLowerCase().replace(/\s+/g, '-');
-        const row = createElement('tr', {}, [
-          createElement('td', {}, rt.name),
-          createElement('td', {}, [
-            createElement('span', { class: `status ${rt.installed ? 'online' : 'offline'}` }, 
-              rt.installed ? 'Installed' : 'Not Installed'),
+      // Load shader cache status
+      try {
+        const shaderCache = await window.__TAURI__.invoke('get_shader_cache_status');
+        const row = createElement('tr', { class: 'runtime-cache-row', style: 'td { border-top: 2px solid var(--border-secondary); }' }, [
+          createElement('td', { colspan: '4', style: 'padding: 0;' }, [
+            createElement('div', { class: 'runtime-cache-row' }, [
+              createElement('div', { class: 'cache-metric' }, [
+                createElement('div', { class: 'cache-label' }, 'Shader Cache'),
+                createElement('div', { class: 'cache-value' }, shaderCache.ready ? 'Warmed' : 'Not Prepared'),
+              ]),
+              createElement('div', { class: 'cache-metric' }, [
+                createElement('div', { class: 'cache-label' }, 'Cached Entries'),
+                createElement('div', { class: 'cache-value' }, String(shaderCache.entries || 0)),
+              ]),
+              createElement('div', { class: 'cache-metric' }, [
+                createElement('div', { class: 'cache-label' }, 'Cache Path'),
+                createElement('div', { class: 'cache-value text-xs font-mono text-muted' }, shaderCache.cache_path || ''),
+              ]),
+              createElement('div', { class: 'cache-metric' }, [
+                createElement('div', { class: 'cache-label' }, 'Last Prepared'),
+                createElement('div', { class: 'cache-value text-xs' }, shaderCache.prepared_at ? new Date(shaderCache.prepared_at).toLocaleString() : 'Never'),
+              ]),
+            ]),
           ]),
-          createElement('td', {}, rt.version || 'Unknown'),
-          createElement('td', {}, rt.required || !rt.installed ? 
-            createElement('button', { 
-              class: 'btn btn-primary btn-sm', 
-              'data-action': 'install',
-              'data-runtime': slug,
-              'data-runtime-name': rt.name,
-            }, rt.installed ? 'Reinstall' : 'Install') : ''),
         ]);
         tbody.appendChild(row);
-      });
+      } catch (e) {
+        console.error('Failed to load shader cache status:', e);
+      }
+      // Load clothing preview cache status
+      try {
+        const clothingCache = await window.__TAURI__.invoke('get_clothing_cache_status');
+        const row = createElement('tr', { class: 'runtime-cache-row', style: 'td { border-top: 2px solid var(--border-secondary); }' }, [
+          createElement('td', { colspan: '4', style: 'padding: 0;' }, [
+            createElement('div', { class: 'runtime-cache-row' }, [
+              createElement('div', { class: 'cache-metric' }, [
+                createElement('div', { class: 'cache-label' }, 'Clothing Preview Cache'),
+                createElement('div', { class: 'cache-value' }, `${clothingCache.entries || 0} entries`),
+              ]),
+              createElement('div', { class: 'cache-metric' }, [
+                createElement('div', { class: 'cache-label' }, 'Compressed Size'),
+                createElement('div', { class: 'cache-value' }, `${Math.round((clothingCache.total_compressed_bytes || 0) / 1024)} KiB`),
+              ]),
+              createElement('div', { class: 'cache-metric' }, [
+                createElement('div', { class: 'cache-label' }, 'Cache Path'),
+                createElement('div', { class: 'cache-value text-xs font-mono text-muted' }, clothingCache.path || ''),
+              ]),
+              createElement('div', { class: 'cache-metric' }, [
+                createElement('div', { class: 'cache-label' }, 'Game Files'),
+                createElement('div', { class: 'cache-value' }, clothingCache.game_files_read_only ? 'Read-only (never modified)' : 'Modified ⚠️'),
+              ]),
+            ]),
+          ]),
+        ]);
+        tbody.appendChild(row);
+      } catch (e) {
+        console.error('Failed to load clothing cache status:', e);
+      }
     } catch (e: any) {
       console.error('Failed to load runtimes:', e);
       tbody.innerHTML = '';
@@ -1123,70 +1028,19 @@ export function SettingsPage() {
     }
   }
 
-  function updateRangeDisplay(input: HTMLInputElement) {
-    const key = input.id.replace('gfx-', '');
-    const valueDisplay = page.querySelector(`#${key}-value`);
-    if (valueDisplay) valueDisplay.textContent = input.value;
-  }
-  
   async function loadGraphicsSettings() {
     try {
-      const settings = await window.__TAURI__.invoke('get_graphics_settings');
-      Object.entries(settings).forEach(([key, value]) => {
-        const input = page.querySelector(`#gfx-${key}`) as (HTMLInputElement | HTMLSelectElement | (HTMLElement & { value: string })) | null;
-        if (!input) return;
-        if (input instanceof HTMLInputElement && input.type === 'checkbox') {
-          input.checked = Boolean(value);
-        } else {
-          input.value = value === null || value === undefined ? '' : String(value);
-          if (input instanceof HTMLInputElement && input.type === 'range') {
-            updateRangeDisplay(input);
-          }
-        }
-      });
-      // Keep the persisted launcher settings store in sync with graphics.
-      settingsStore.state.settings.graphics = { ...settingsStore.state.settings.graphics, ...settings };
+      await pendingGraphicsSave;
+      const graphics = await window.__TAURI__.invoke('get_graphics_settings');
+      settingsStore.state.settings.graphics = graphics;
+      graphicsMode.value = graphics.console_profile || 'series-s';
+      showGraphicsValues(graphics.vodka || {});
     } catch (e) {
-      console.error('Failed to load graphics settings:', e);
+      console.error('Failed to load graphics mode:', e);
+      graphicsMode.disabled = true;
     }
   }
-  
-  async function saveGraphicsSettings(notify = false) {
-    const settings: Record<string, any> = {};
-    const graphicsInputs = page.querySelectorAll('#tab-graphics input, #tab-graphics .dropdown') as NodeListOf<HTMLElement>;
-    
-    graphicsInputs.forEach(input => {
-      const key = input.id.replace('gfx-', '');
-      if (input instanceof HTMLInputElement && input.type === 'checkbox') {
-        settings[key] = input.checked;
-      } else if (NUMERIC_GRAPHICS_KEYS.has(key)) {
-        const parsed = parseFloat(String((input as any).value));
-        settings[key] = Number.isFinite(parsed) ? Math.round(parsed) : 0;
-      } else {
-        settings[key] = String((input as any).value ?? '');
-      }
-    });
-    
-    try {
-      await window.__TAURI__.invoke('set_graphics_settings', { settings });
-      settingsStore.state.settings.graphics = { ...settingsStore.state.settings.graphics, ...settings };
-      if (notify) {
-        notifications.add({
-          title: 'Graphics Saved',
-          message: 'Graphics settings were saved.',
-          level: 'success',
-        });
-      }
-    } catch (e: any) {
-      console.error('Failed to save graphics settings:', e);
-      notifications.add({
-        title: 'Save Failed',
-        message: String(e?.message || e),
-        level: 'error',
-      });
-    }
-  }
-  
+
   // Upgrade all native checkboxes to theme-styled custom checkboxes.
   page.querySelectorAll('.form-checkbox').forEach((el) => {
     const cb = el as HTMLElement;
@@ -1209,5 +1063,6 @@ export function SettingsPage() {
     input.after(custom);
   });
 
+  void loadSettings();
   return page;
 }

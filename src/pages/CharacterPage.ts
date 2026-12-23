@@ -8,6 +8,7 @@ import { useSettingsStore } from '../stores/settings';
 import { useVimpStore } from '../stores/vimp';
 import { useNotificationStore } from '../stores/notifications';
 import { ClothingBrowser } from '../components/ClothingBrowser';
+import { ipc } from '../utils/ipc';
 
 interface CharacterItem {
   slot: string;
@@ -374,6 +375,42 @@ export function CharacterPage() {
     saveBtn.disabled = saving;
     saveBtn.addEventListener('click', save);
 
+    const prepareCacheBtn = createElement('button', {
+      type: 'button', class: 'btn btn-secondary', id: 'prepare-clothing-cache-btn',
+      title: 'Prepare a compressed on-demand preview cache for this outfit',
+    }, [
+      createSVG('cpu', 'w-4 h-4', `<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/>`),
+      'Prepare Preview Cache',
+    ]) as HTMLButtonElement;
+    prepareCacheBtn.disabled = saving || current.items.length === 0;
+    let preparingCache = false;
+    prepareCacheBtn.addEventListener('click', async () => {
+      if (preparingCache || current.items.length === 0) return;
+      preparingCache = true;
+      prepareCacheBtn.disabled = true;
+      prepareCacheBtn.innerHTML = '';
+      prepareCacheBtn.appendChild(createSVG('loader', 'w-4 h-4 animate-spin', `<circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"/>`));
+      prepareCacheBtn.appendChild(document.createTextNode(' Preparing...'));
+      try {
+        const items = current.items.map(item => ({ piece: item.hash || item.slot, variant: item.variant || '0' }));
+        const result = await ipc.prepareClothingOutfitCache(items);
+        notify(
+          'Preview Cache Ready',
+          `Compressed ${result.items} item(s) to ${Math.round(result.compressed_bytes / 1024)} KiB. Game files were never modified.`,
+          'success'
+        );
+      } catch (e: any) {
+        notify('Cache Preparation Failed', String(e?.message || e), 'error');
+      } finally {
+        preparingCache = false;
+        prepareCacheBtn.innerHTML = '';
+        const cpuSvg = `<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/>`;
+        prepareCacheBtn.appendChild(createSVG('cpu', 'w-4 h-4', cpuSvg));
+        prepareCacheBtn.appendChild(document.createTextNode(' Prepare Preview Cache'));
+        prepareCacheBtn.disabled = saving || current.items.length === 0;
+      }
+    });
+
     const activeBadge = isActive(current)
       ? createElement('span', { class: 'badge badge-accent' }, 'Active')
       : null;
@@ -415,7 +452,7 @@ export function CharacterPage() {
             createElement('strong', {}, 'How it works: '),
             'The active character is applied when you launch into a multiplayer server. The server saves your outfit with your character and sends it to other players automatically. Changes apply on your next launch.',
           ]),
-          createElement('div', { class: 'character-editor-actions' }, [saveBtn]),
+          createElement('div', { class: 'character-editor-actions' }, [saveBtn, prepareCacheBtn]),
         ]),
       ]),
     );

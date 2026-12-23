@@ -38,6 +38,14 @@ function New-RuntimeFile {
     @{ Name = $Name; Sha256 = $Sha256; Source = $Source }
 }
 
+# Machine-readable progress lines consumed by the launcher ("Get Runtimes").
+function Write-ProgressMarker {
+    param([double]$Percent, [string]$Message, [string]$Stage = 'install')
+    $clamped = [Math]::Max(0, [Math]::Min(100, $Percent))
+    $payload = @{ percent = [Math]::Round($clamped, 1); message = $Message; stage = $Stage } | ConvertTo-Json -Compress
+    Write-Host "##ALTVI_PROGRESS##$payload"
+}
+
 $dlss = 'https://github.com/NVIDIA/DLSS/raw/9981c6350dc58c0ce21f024fd65e31e851c31689'
 $fsr = 'https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/raw/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX'
 $runtimes = @{
@@ -226,14 +234,22 @@ try {
         Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1')
     }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $totalCount = [Math]::Max(1, $selected.Count)
+    $componentIndex = 0
+    Write-ProgressMarker 0 'Starting runtime verification...' 'start'
     foreach ($component in $selected) {
         $runtime = $runtimes[$component]
+        $span = 100.0 / $totalCount
+        $base = $componentIndex * $span
+        $componentIndex++
         $folder = if ($runtime.Folder) { Join-Path $Destination $runtime.Folder } else { $Destination }
+        Write-ProgressMarker $base "Checking $($runtime.Label)..." 'check'
         $missing = @($runtime.Files | Where-Object {
             Get-VerificationError (Join-Path $folder $_.Name) $_.Sha256 $runtime.Signer
         })
         if ($missing.Count -eq 0) {
             Write-Host "$($runtime.Label) is already verified in '$folder'."
+            Write-ProgressMarker ($base + $span) "$($runtime.Label) is already verified." 'verified'
             continue
         }
         if (-not $PSCmdlet.ShouldProcess($folder, "Download and verify $($runtime.Label)")) { continue }
@@ -244,14 +260,18 @@ try {
         try {
             New-Item -ItemType Directory -Path $stage | Out-Null
             Write-Host "Downloading $($runtime.Label)..."
+            Write-ProgressMarker ($base + $span * 0.08) "Downloading $($runtime.Label)..." 'download'
             if ($runtime.Archive) {
                 $archive = Join-Path $stage 'archive.part'
                 Save-UpstreamFile $runtime.Archive $archive
                 $problem = Get-VerificationError $archive $runtime.ArchiveSha256
                 if ($problem) { throw "$($runtime.Label) archive failed verification: $problem." }
+                Write-ProgressMarker ($base + $span * 0.3) "Archive verified. Extracting $($runtime.Label)..." 'extract'
                 $zip = [IO.Compression.ZipFile]::OpenRead($archive)
             }
 
+            $fileIndex = 0
+            $fileCount = [Math]::Max(1, $missing.Count)
             foreach ($file in $missing) {
                 $stagedFile = Join-Path $stage $file.Name
                 [IO.Directory]::CreateDirectory((Split-Path -Parent $stagedFile)) | Out-Null
@@ -264,8 +284,16 @@ try {
                 }
                 $problem = Get-VerificationError $stagedFile $file.Sha256 $runtime.Signer
                 if ($problem) { throw "$($file.Name) failed verification: $problem." }
+                $fileIndex++
+                $pct = if ($zip) {
+                    $base + $span * (0.3 + 0.4 * ($fileIndex / $fileCount))
+                } else {
+                    $base + $span * (0.08 + 0.62 * ($fileIndex / $fileCount))
+                }
+                Write-ProgressMarker $pct "Verified $($file.Name) ($fileIndex/$fileCount) for $($runtime.Label)." 'verify'
             }
 
+            $installIndex = 0
             foreach ($file in $missing) {
                 $target = Join-Path $folder $file.Name
                 [IO.Directory]::CreateDirectory((Split-Path -Parent $target)) | Out-Null
@@ -280,8 +308,12 @@ try {
                 } finally {
                     [IO.File]::Delete($part)
                 }
+                $installIndex++
+                $pct = $base + $span * (0.7 + 0.28 * ($installIndex / $fileCount))
+                Write-ProgressMarker $pct "Installing $($runtime.Label) ($installIndex/$fileCount)..." 'install'
             }
             Write-Host "Verified runtime files are in '$folder'."
+            Write-ProgressMarker ($base + $span) "$($runtime.Label) installed and verified." 'done'
         } finally {
             if ($zip) { $zip.Dispose() }
             if ([IO.Directory]::Exists($stage)) {
@@ -294,6 +326,7 @@ try {
             }
         }
     }
+    Write-ProgressMarker 100 'All runtimes are ready.' 'complete'
 } finally {
     [Net.ServicePointManager]::SecurityProtocol = $previousTls
 }

@@ -2,7 +2,7 @@
 //
 // Shown automatically exactly once (until `first_run_complete` is saved) and
 // reopenable from Settings > Build & Performance. Guides the user through:
-//   1. Locating the GTA VI installation folder.
+//   1. Locating the game installation folder.
 //   2. Choosing recommended (maximum resources) or custom build settings.
 import { createElement, createSVG } from '../utils/dom';
 import { useSettingsStore } from '../stores/settings';
@@ -53,8 +53,8 @@ export function initFirstRunSetup() {
 function updateGameStatusUI(pathEl: HTMLElement, statusEl: HTMLElement, dotEl: HTMLElement) {
   const status = useGameStore.state.status;
   const found = !!status.installed && !!status.path;
-  pathEl.textContent = status.path || 'Not detected yet - browse to locate your GTA VI folder.';
-  statusEl.textContent = found ? 'GTA VI found' : 'GTA VI not found';
+  pathEl.textContent = status.path || 'Not detected yet - browse to locate your game folder.';
+  statusEl.textContent = found ? 'Game found' : 'Game not found';
   dotEl.classList.toggle('online', found);
   dotEl.classList.toggle('offline', !found);
 }
@@ -72,7 +72,7 @@ export async function openFirstRunSetup(): Promise<void> {
   const resources = await getSystemResources();
 
   const gamePathEl = createElement('div', { class: 'setup-game-path', id: 'first-run-game-path' },
-    gameStore.state.status.path || 'Checking for GTA VI...');
+    gameStore.state.status.path || 'Checking for the game...');
   const gameStatusEl = createElement('div', { class: 'text-sm text-muted', id: 'first-run-game-status' }, '');
   const gameDotEl = createElement('div', {
     class: `status-indicator ${gameStore.state.status.installed ? 'online' : 'offline'}`,
@@ -201,7 +201,7 @@ export async function openFirstRunSetup(): Promise<void> {
     ]),
     createElement('div', { class: 'modal-body' }, [
       createElement('div', { class: 'setup-section' }, [
-        createElement('h3', { class: 'setup-section-title' }, '1. GTA VI game folder'),
+        createElement('h3', { class: 'setup-section-title' }, '1. Game folder'),
         createElement('div', { class: 'setup-game-card' }, [
           createElement('div', { class: 'flex items-start gap-3' }, [
             gameDotEl,
@@ -273,7 +273,7 @@ export async function openFirstRunSetup(): Promise<void> {
 
   detectBtn.addEventListener('click', async () => {
     setGameButtonsBusy(true);
-    gameStatusEl.textContent = 'Searching for GTA VI...';
+    gameStatusEl.textContent = 'Searching for the game...';
     try {
       const status = await invoke<any>('detect_game_installation');
       gameStore.updateStatus(status);

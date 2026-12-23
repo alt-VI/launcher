@@ -7,17 +7,20 @@ use crate::commands::vimp::{launch_with_server, persist_server_store, CustomServ
 use crate::mp::masterlist::{fetch_masterlist, MasterlistResponse, MasterlistServer};
 use crate::LauncherState;
 
-/// Return the servers listed in alt-VI/masterlist (`servers.json`). Falls back
-/// to the copy embedded in this binary when offline.
+/// Return the servers listed in alt-VI/masterlist (`servers.json`).
+/// There is no offline fallback: if the endpoint is unreachable, the error is
+/// returned and shown to the user.
 #[tauri::command]
 pub async fn get_masterlist() -> Result<MasterlistResponse, String> {
-    Ok(fetch_masterlist().await)
+    fetch_masterlist().await
 }
 
 /// Force-refresh the masterlist from alt-VI/masterlist.
+/// There is no offline fallback: if the endpoint is unreachable, the error is
+/// returned and shown to the user.
 #[tauri::command]
 pub async fn refresh_masterlist() -> Result<MasterlistResponse, String> {
-    Ok(fetch_masterlist().await)
+    fetch_masterlist().await
 }
 
 /// Join a server selected from the alt:VI masterlist. Registers the entry in
@@ -44,7 +47,7 @@ pub async fn join_masterlist_server(
                 "'{}' runs a legacy {} backend, which is blocked by default. \
                  alt-VI only connects to alt-VI servers unless you explicitly allow legacy servers in Settings.",
                 server.name,
-                if backend == "sixm" { "SixM" } else { "VI:MP" }
+                if backend == "sixm" { "SixM" } else { "alt:VI" }
             ));
         }
     }
@@ -62,7 +65,8 @@ pub async fn join_masterlist_server(
     };
     let address = custom_address(&custom);
 
-    // Upsert into the local server store and mark it active.
+    // Upsert into the local server store and mark it active. Launching still
+    // waits for server-confirmed password authentication inside launch_with_server.
     {
         let mut store = state.servers.lock().unwrap().clone();
         if let Some(existing) = store.servers.iter_mut().find(|s| s.id == custom.id) {
@@ -75,7 +79,18 @@ pub async fn join_masterlist_server(
         *state.servers.lock().unwrap() = store;
     }
 
-    launch_with_server(app, state, custom, username, character, password).await?;
+    // Ask the server to confirm the password BEFORE any game/router launch when protected.
+    launch_with_server(
+        app,
+        state,
+        custom,
+        username,
+        character,
+        password,
+        server.passworded,
+    )
+    .await?;
+
     Ok(address)
 }
 

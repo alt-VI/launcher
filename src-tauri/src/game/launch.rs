@@ -49,6 +49,9 @@ pub async fn launch_game(config: LaunchConfig) -> Result<u32> {
     
     cmd.env("LARP_DATA_DIR", &data_dir);
     cmd.env("LARP_CACHE_DIR", &cache_dir);
+    cmd.env_remove("VIMP_SERVER");
+    cmd.env_remove("VIMP_NO_SAVE");
+    cmd.env_remove("VIMP_ONLINE_DATA_DIR");
     
     for (key, value) in config.environment {
         cmd.env(key, value);
@@ -84,6 +87,8 @@ pub async fn launch_game_detached(config: LaunchConfig) -> Result<()> {
     
     cmd.env("LARP_DATA_DIR", &data_dir);
     cmd.env("LARP_CACHE_DIR", &cache_dir);
+    cmd.env_remove("VIMP_SERVER");
+    cmd.env_remove("VIMP_NO_SAVE");
     
     for (key, value) in config.environment {
         cmd.env(key, value);

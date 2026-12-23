@@ -10,15 +10,24 @@
 //! touched by this module.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 
+use flate2::read::GzDecoder;
+use flate2::write::GzEncoder;
+use flate2::Compression;
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use sha2::{Digest, Sha256};
+use tauri::{AppHandle, Emitter, State};
 
 use crate::commands::settings::config_dir;
 use crate::LauncherState;
 
 const CLOTHING_TSV: &str = "clothing.tsv";
+/// Embedded read-only copy of the clothing spec shipped with the launcher.
+/// Used as a fallback so a fresh install can always browse clothing without
+/// ever reading or writing the game's own files.
+const EMBEDDED_CLOTHING_TSV: &str = include_str!("../../data/clothing.tsv");
 
 /// A canonical clothing item from the TSV spec.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -108,17 +117,13 @@ fn clothing_data_dir() -> PathBuf {
     config_dir().join("data")
 }
 
-/// Path to the TSV spec file.
+/// Path to the optional external TSV spec file (read-only).
 pub fn clothing_tsv_path() -> PathBuf {
     clothing_data_dir().join(CLOTHING_TSV)
 }
 
-/// Parse the entire TSV into a database. Read-only: only reads the file.
-pub fn load_clothing_database() -> Result<ClothingDatabase, String> {
-    let path = clothing_tsv_path();
-    let content = std::fs::read_to_string(&path)
-        .map_err(|e| format!("Failed to read clothing spec {}: {}", path.display(), e))?;
-
+/// Parse the TSV content into a database. Pure read-only parsing.
+fn parse_clothing_tsv(content: &str) -> Result<ClothingDatabase, String> {
     let mut categories = Vec::new();
     let mut piece_types = Vec::new();
     let mut pieces = Vec::new();
@@ -186,29 +191,381 @@ pub fn load_clothing_database() -> Result<ClothingDatabase, String> {
     })
 }
 
+/// Load the clothing database. Prefers a read-only external `clothing.tsv`
+/// when present, otherwise uses the embedded read-only spec. Never touches
+/// game installation files.
+pub fn load_clothing_database() -> Result<ClothingDatabase, String> {
+    let path = clothing_tsv_path();
+    let content = if path.is_file() {
+        std::fs::read_to_string(&path).unwrap_or_else(|_| EMBEDDED_CLOTHING_TSV.to_string())
+    } else {
+        EMBEDDED_CLOTHING_TSV.to_string()
+    };
+    parse_clothing_tsv(&content)
+}
+
 fn clothing_db_file() -> PathBuf {
+    config_dir().join("clothing_db.json.gz")
+}
+
+fn legacy_clothing_db_file() -> PathBuf {
     config_dir().join("clothing_db.json")
 }
 
 fn persist_clothing_db(db: &ClothingDatabase) -> Result<(), String> {
     let dir = config_dir();
     std::fs::create_dir_all(&dir).map_err(|e| format!("Failed to create config dir: {}", e))?;
-    let json = serde_json::to_string_pretty(db).map_err(|e| format!("Failed to serialize db: {}", e))?;
-    std::fs::write(clothing_db_file(), json).map_err(|e| format!("Failed to write db: {}", e))
+    let json = serde_json::to_vec(db).map_err(|e| format!("Failed to serialize db: {}", e))?;
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+    encoder
+        .write_all(&json)
+        .map_err(|e| format!("Failed to compress db: {}", e))?;
+    let compressed = encoder
+        .finish()
+        .map_err(|e| format!("Failed to finish db compression: {}", e))?;
+    let path = clothing_db_file();
+    let tmp = dir.join("clothing_db.json.gz.tmp");
+    std::fs::write(&tmp, compressed).map_err(|e| format!("Failed to write db: {}", e))?;
+    std::fs::rename(&tmp, &path).map_err(|e| format!("Failed to move db into place: {}", e))
 }
 
-/// Load the clothing database, building/caching it from the TSV spec.
+fn read_cached_clothing_db() -> Option<ClothingDatabase> {
+    if let Ok(bytes) = std::fs::read(clothing_db_file()) {
+        let mut decoder = GzDecoder::new(&bytes[..]);
+        let mut json = Vec::new();
+        if decoder.read_to_end(&mut json).is_ok() {
+            if let Ok(db) = serde_json::from_slice::<ClothingDatabase>(&json) {
+                return Some(db);
+            }
+        }
+    }
+    // Backwards-compatible fallback for older uncompressed caches.
+    if let Ok(content) = std::fs::read_to_string(legacy_clothing_db_file()) {
+        if let Ok(db) = serde_json::from_str::<ClothingDatabase>(&content) {
+            let _ = persist_clothing_db(&db);
+            let _ = std::fs::remove_file(legacy_clothing_db_file());
+            return Some(db);
+        }
+    }
+    None
+}
+
+/// Load the clothing database, building/caching it from the read-only TSV
+/// spec. The JSON cache is gzip-compressed in the launcher's config folder.
 #[tauri::command]
 pub async fn get_clothing_database() -> Result<ClothingDatabase, String> {
-    // Try cached JSON first.
-    if let Ok(content) = std::fs::read_to_string(clothing_db_file()) {
-        if let Ok(db) = serde_json::from_str::<ClothingDatabase>(&content) {
-            return Ok(db);
-        }
+    if let Some(db) = read_cached_clothing_db() {
+        return Ok(db);
     }
     let db = load_clothing_database()?;
     let _ = persist_clothing_db(&db);
     Ok(db)
+}
+
+/// Launcher-owned, compressed cache for on-demand outfit preview data.
+/// Nothing here ever reads from or writes to the game installation; only the
+/// selected outfit metadata is staged here to keep disk use tiny.
+fn clothing_cache_dir() -> PathBuf {
+    dirs::data_local_dir()
+        .unwrap_or_default()
+        .join("alt-vi")
+        .join("cache")
+        .join("clothing")
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct ClothingCacheRequest {
+    pub piece: String,
+    pub variant: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct ClothingPreviewItem {
+    pub piece: String,
+    pub hash: String,
+    pub variant: String,
+    pub gender: String,
+    pub slot: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct ClothingCacheStatus {
+    pub path: String,
+    pub entries: u64,
+    pub total_compressed_bytes: u64,
+    pub game_files_read_only: bool,
+    pub game_files_modified: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct OutfitCacheResult {
+    pub path: String,
+    pub items: u64,
+    pub compressed_bytes: u64,
+    pub uncompressed_bytes: u64,
+    pub cache_entries: u64,
+    pub already_cached: bool,
+    pub game_files_modified: bool,
+}
+
+#[derive(Serialize, Clone, Debug)]
+struct ClothingProgress {
+    percent: f64,
+    message: String,
+    stage: String,
+}
+
+fn sanitize_piece_slug(slug: &str) -> Result<&str, String> {
+    let trimmed = slug.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 160
+        || !trimmed
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
+        return Err(format!("Invalid clothing item identifier: '{}'", slug));
+    }
+    Ok(trimmed)
+}
+
+fn sanitize_variant(variant: &str) -> String {
+    let trimmed = variant.trim();
+    if trimmed.len() <= 16
+        && trimmed
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == 'x' || c == 'X' || c == '_' || c == '-')
+    {
+        trimmed.to_string()
+    } else {
+        "0".to_string()
+    }
+}
+
+fn clothing_slot_for(piece: &str) -> String {
+    let lower = piece.to_ascii_lowercase();
+    if lower.starts_with("hat")
+        || lower.starts_with("hair")
+        || lower.starts_with("helmet")
+        || lower.starts_with("bandana")
+        || lower.starts_with("cap")
+    {
+        "hair".to_string()
+    } else if lower.starts_with("mask")
+        || lower.starts_with("glasses")
+        || lower.starts_with("shades")
+        || lower.starts_with("goggles")
+    {
+        "mask".to_string()
+    } else if lower.starts_with("pants")
+        || lower.starts_with("shorts")
+        || lower.starts_with("skirt")
+        || lower.starts_with("dress")
+        || lower.starts_with("bodylower")
+    {
+        "lower".to_string()
+    } else if lower.starts_with("shoe")
+        || lower.starts_with("boot")
+        || lower.starts_with("sneaker")
+        || lower.starts_with("sandal")
+    {
+        "shoes".to_string()
+    } else if lower.starts_with("tshirt")
+        || lower.starts_with("shirt")
+        || lower.starts_with("jacket")
+        || lower.starts_with("hoodie")
+        || lower.starts_with("sweater")
+        || lower.starts_with("vest")
+        || lower.starts_with("bodyupper")
+    {
+        "upper".to_string()
+    } else {
+        "other".to_string()
+    }
+}
+
+fn clothing_gender_label(gender: &ClothingGender) -> String {
+    match gender {
+        ClothingGender::Female => "female".to_string(),
+        ClothingGender::Male => "male".to_string(),
+        ClothingGender::Unknown => "unknown".to_string(),
+    }
+}
+
+fn emit_clothing_progress(app: &AppHandle, percent: f64, message: &str, stage: &str) {
+    let _ = app.emit(
+        "clothing-progress",
+        ClothingProgress {
+            percent: percent.clamp(0.0, 100.0),
+            message: message.to_string(),
+            stage: stage.to_string(),
+        },
+    );
+}
+
+fn clothing_cache_entries() -> (u64, u64) {
+    let dir = clothing_cache_dir();
+    let mut entries = 0u64;
+    let mut bytes = 0u64;
+    if let Ok(read_dir) = std::fs::read_dir(&dir) {
+        for entry in read_dir.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) == Some("gz") {
+                if let Ok(meta) = entry.metadata() {
+                    entries += 1;
+                    bytes += meta.len();
+                }
+            }
+        }
+    }
+    (entries, bytes)
+}
+
+/// Keep the on-demand cache bounded: retain only the most recent entries.
+fn prune_clothing_cache(keep: usize) {
+    let dir = clothing_cache_dir();
+    let Ok(read_dir) = std::fs::read_dir(&dir) else {
+        return;
+    };
+    let mut files: Vec<(std::time::SystemTime, PathBuf)> = read_dir
+        .flatten()
+        .filter(|entry| entry.path().extension().and_then(|e| e.to_str()) == Some("gz"))
+        .filter_map(|entry| {
+            let modified = entry.metadata().ok()?.modified().ok()?;
+            Some((modified, entry.path()))
+        })
+        .collect();
+    if files.len() <= keep {
+        return;
+    }
+    files.sort_by(|a, b| b.0.cmp(&a.0));
+    for (_, path) in files.into_iter().skip(keep) {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+#[tauri::command]
+pub async fn get_clothing_cache_status() -> Result<ClothingCacheStatus, String> {
+    let (entries, bytes) = clothing_cache_entries();
+    Ok(ClothingCacheStatus {
+        path: clothing_cache_dir().to_string_lossy().to_string(),
+        entries,
+        total_compressed_bytes: bytes,
+        game_files_read_only: true,
+        game_files_modified: false,
+    })
+}
+
+/// Prepare the compressed preview cache for only the user's selected outfit
+/// items. Emits `clothing-progress` events (0-100%) while validating pieces
+/// and compressing the selected items into the launcher's own cache folder.
+///
+/// Safety guarantees:
+/// - Reads only the launcher's read-only clothing spec/database.
+/// - Writes only inside `%LOCALAPPDATA%/alt-vi/cache/clothing/`.
+/// - Original and game installation files are never opened for writing.
+/// - Stores only the selected pieces, gzip-compressed, and prunes old entries.
+#[tauri::command]
+pub async fn prepare_clothing_outfit_cache(
+    app: AppHandle,
+    items: Vec<ClothingCacheRequest>,
+) -> Result<OutfitCacheResult, String> {
+    if items.len() > 64 {
+        return Err("An outfit can hold at most 64 clothing items".to_string());
+    }
+    let dir = clothing_cache_dir();
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| format!("Failed to create clothing cache directory {}: {}", dir.display(), e))?;
+
+    emit_clothing_progress(&app, 5.0, "Preparing selected outfit...", "start");
+    let db = match read_cached_clothing_db() {
+        Some(db) => db,
+        None => {
+            let db = load_clothing_database()?;
+            let _ = persist_clothing_db(&db);
+            db
+        }
+    };
+    tokio::task::yield_now().await;
+
+    let mut preview_items = Vec::with_capacity(items.len());
+    for (index, request) in items.iter().enumerate() {
+        let piece = sanitize_piece_slug(&request.piece)?;
+        let entry = db
+            .by_slug
+            .get(piece)
+            .or_else(|| db.by_hash.get(piece.trim()))
+            .ok_or_else(|| format!("Unknown clothing item '{}'", piece))?;
+        let variant = sanitize_variant(&request.variant);
+        preview_items.push(ClothingPreviewItem {
+            piece: entry.slug.clone(),
+            hash: entry.hash.clone(),
+            variant,
+            gender: clothing_gender_label(&entry.gender),
+            slot: clothing_slot_for(&entry.slug),
+        });
+        let pct = 10.0 + ((index + 1) as f64 / items.len().max(1) as f64) * 55.0;
+        emit_clothing_progress(
+            &app,
+            pct,
+            &format!("Prepared {} / {} selected item(s)...", index + 1, items.len()),
+            "validate",
+        );
+        tokio::task::yield_now().await;
+    }
+
+    emit_clothing_progress(&app, 72.0, "Compressing on-demand preview cache...", "compress");
+    tokio::task::yield_now().await;
+
+    let manifest = serde_json::json!({
+        "version": 1,
+        "read_only_source": true,
+        "game_files_modified": false,
+        "items": preview_items,
+    });
+    let uncompressed = serde_json::to_vec(&manifest)
+        .map_err(|e| format!("Failed to serialize outfit cache: {}", e))?;
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::best());
+    encoder
+        .write_all(&uncompressed)
+        .map_err(|e| format!("Failed to compress outfit cache: {}", e))?;
+    let compressed = encoder
+        .finish()
+        .map_err(|e| format!("Failed to finish outfit cache compression: {}", e))?;
+
+    let digest = Sha256::digest(&uncompressed);
+    let short = hex::encode(&digest[..8]);
+    let target = dir.join(format!("preview-{}.json.gz", short));
+    let already_cached = target.is_file()
+        && std::fs::metadata(&target)
+            .map(|m| m.len() as usize == compressed.len())
+            .unwrap_or(false);
+    if !already_cached {
+        let tmp = dir.join(format!("preview-{}.json.gz.tmp", short));
+        std::fs::write(&tmp, &compressed)
+            .map_err(|e| format!("Failed to write outfit cache: {}", e))?;
+        std::fs::rename(&tmp, &target)
+            .map_err(|e| format!("Failed to move outfit cache into place: {}", e))?;
+    }
+    prune_clothing_cache(24);
+    let (entries, _) = clothing_cache_entries();
+
+    emit_clothing_progress(&app, 90.0, "Finalizing compressed cache...", "finalize");
+    tokio::task::yield_now().await;
+    emit_clothing_progress(&app, 100.0, "Outfit preview cache ready.", "complete");
+
+    Ok(OutfitCacheResult {
+        path: target.to_string_lossy().to_string(),
+        items: preview_items.len() as u64,
+        compressed_bytes: compressed.len() as u64,
+        uncompressed_bytes: uncompressed.len() as u64,
+        cache_entries: entries,
+        already_cached,
+        game_files_modified: false,
+    })
 }
 
 /// Look up a single piece by slug.

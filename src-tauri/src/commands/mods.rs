@@ -205,7 +205,7 @@ pub async fn create_new_lua_script(_state: State<'_, LauncherState>) -> Result<S
         index += 1;
     };
 
-    let template = "-- alt-VI / VI:MP Lua script\n-- Docs: https://vimp.app/natives\n\nCitizen.CreateThread(function()\n    while true do\n        Citizen.Wait(0)\n    end\nend)\n";
+    let template = "-- alt:VI Lua script\n-- Native reference available in the launcher\n\nCitizen.CreateThread(function()\n    while true do\n        Citizen.Wait(0)\n    end\nend)\n";
     std::fs::write(&path, template).map_err(|e| format!("Failed to create script: {}", e))?;
     Ok(path.to_string_lossy().to_string())
 }

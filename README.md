@@ -1,15 +1,13 @@
 # alt-VI Launcher
 
-> alt:VI is an independent, community-developed project. It is not affiliated with, endorsed by, or associated with Rockstar Games, Take-Two Interactive, or any of their subsidiaries.
-
-A unified launcher for GTA VI multiplayer combining:
+A unified launcher for alt:VI multiplayer combining:
 - **VODKA** - High-performance Xbox Series compatibility layer
 - **VI:MP** - Multiplayer mod with Lua scripting, voice chat, server browser
 - **SixM** - Online freeroam with character system (nametags only)
 
 ## Features
 
-- 🎮 **Game Launch** - Launch GTA VI through VODKA compatibility layer
+- 🎮 **Game Launch** - Launch the game through VODKA compatibility layer
 - 🌐 **VI:MP Multiplayer** - Browse and join servers, Lua scripting, voice chat
 - 👤 **Online Characters** - Nametag system (VI:MP style, no SixM accounts)
 - 🎨 **Graphics Settings** - DLSS/FSR/XeSS, HDR, Ray Tracing, Ultrawide
@@ -27,7 +25,7 @@ alt-VI Launcher/
 ├── vimp/                   # VI:MP sources (cloned from VI-MP org)
 │   ├── vimp-core/          # Core: launcher, mod (.asi), server, proto, test bot
 │   ├── vimp-hook/          # ViceHook fork: game layer, natives, console, overlay
-│   ├── vimp-natives/       # GTA VI natives JSON catalog
+│   ├── vimp-natives/       # natives JSON catalog
 │   ├── vimp-server-data/   # Example server.cfg, base resources
 │   ├── vimp-resources/     # Community/official resources
 │   ├── vimp-masterlist/    # Masterlist server
@@ -143,7 +141,7 @@ Settings are stored in:
 ## Credits
 
 - **VODKA** by skuza - High-performance compatibility layer
-- **VI:MP** by VI-MP Team - Multiplayer mod for GTA VI
+- **VI:MP** by VI-MP Team - Multiplayer mod
 - **SixM** by PlaySixM - Online freeroam platform
 - **Tauri** - Desktop app framework
 - **Vite** - Frontend build tool

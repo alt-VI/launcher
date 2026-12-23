@@ -3,11 +3,9 @@ import { createElement, createSVG } from '../utils/dom';
 
 const NAV_ITEMS = [
   { id: 'play', label: 'Play', icon: 'play' },
-  { id: 'servers', label: 'Servers', icon: 'server' },
-  { id: 'character', label: 'Character', icon: 'user' },
-  { id: 'vimp', label: 'Online', icon: 'globe' },
+  { id: 'character', label: 'Character', icon: 'user', wip: true },
+  { id: 'online', label: 'Online', icon: 'globe' },
   { id: 'mods', label: 'Mods', icon: 'puzzle' },
-  { id: 'saves', label: 'Saves', icon: 'database' },
   { id: 'settings', label: 'Settings', icon: 'settings' },
 ];
 
@@ -53,7 +51,7 @@ export function Sidebar() {
   return sidebar;
 }
 
-function createNavItem(item: { id: string; label: string; icon: string }) {
+function createNavItem(item: { id: string; label: string; icon: string; wip?: boolean }) {
   const icons: Record<string, string> = {
     play: '<polygon points="5 3 19 12 5 21 5 3"/>',
     server: '<rect x="2" y="2" width="20" height="20" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="12" x2="6.01" y2="12"/><line x1="6" y1="18" x2="6.01" y2="18"/>',
@@ -65,13 +63,26 @@ function createNavItem(item: { id: string; label: string; icon: string }) {
   };
   
   const isActive = item.id === 'play';
-  return createElement('button', { 
-    class: `nav-item${isActive ? ' active' : ''}`, 
+  const isWip = item.wip === true;
+  const btn = createElement('button', { 
+    class: `nav-item${isActive ? ' active' : ''}${isWip ? ' wip-disabled' : ''}`, 
     'data-page': item.id,
     role: 'menuitem',
-    'aria-selected': isActive ? 'true' : 'false'
+    'aria-selected': isActive ? 'true' : 'false',
+    disabled: isWip,
+    title: isWip ? 'Work in Progress - Not Available' : ''
   }, [
     createElement('span', { class: 'nav-icon' }, createSVG(item.icon, 'w-5 h-5', icons[item.icon] || '')),
-    createElement('span', {}, item.label),
-  ]);
+    createElement('span', { class: 'nav-label' }, item.label),
+    isWip ? createElement('span', { class: 'nav-wip-badge' }, 'WIP') : null,
+  ].filter(Boolean));
+  
+  if (isWip) {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+  }
+  
+  return btn;
 }
